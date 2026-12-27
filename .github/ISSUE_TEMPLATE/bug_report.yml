@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a bug or crash in ALauncher
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How are you running ALauncher?
+      options:
+        - Windows 11 Desktop App (ALauncher.exe)
+        - Local Website (start-alauncher.bat)
+        - Local Website (start-alauncher.sh on macOS / Linux)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly and include the server loader & Minecraft version if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Content Hub -> Modpack
+        2. Click Install on ...
+        3. Start server -> see error
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste any relevant lines from the ALauncher console or data/alauncher_web.log (never include API keys or tokens).
+      render: text

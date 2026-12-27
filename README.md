@@ -1,0 +1,203 @@
+<div align="center">
+
+<h1>
+  <img src="docs/assets/logo.png" alt="ALauncher" width="44" height="44" align="absmiddle" />
+  &nbsp;ALauncher
+</h1>
+
+<p><strong>Host the Minecraft server itself. Leave the setup, mod filtering, and tunnels to ALauncher.</strong></p>
+
+<p>
+  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.0.0-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.0.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-7c5cff?style=for-the-badge" alt="Cross-platform" />
+  <img src="https://img.shields.io/badge/MODE-DESKTOP%20EXE%20%2B%20WEB%20UI-3b5bfd?style=for-the-badge" alt="Desktop EXE and Web UI" />
+  <a href="SECURITY.md"><img src="https://img.shields.io/badge/SECURITY-LOCALHOST%20HARDENED-16a34a?style=for-the-badge&logo=shield&logoColor=white" alt="Localhost Hardened" /></a>
+</p>
+
+<p>
+  <a href="https://github.com/Kuranayami/ALauncher/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kuranayami/ALauncher/ci.yml?style=for-the-badge&label=CI" alt="CI Status" /></a>
+  <a href="https://github.com/Kuranayami/ALauncher/actions/workflows/build-windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kuranayami/ALauncher/build-windows.yml?style=for-the-badge&label=WIN11%20EXE" alt="Windows Build Status" /></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRS-WELCOME-22c55e?style=for-the-badge" alt="PRs Welcome" /></a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Vanilla-22c55e?style=flat-square" alt="Vanilla" />
+  <img src="https://img.shields.io/badge/Fabric-d97706?style=flat-square" alt="Fabric" />
+  <img src="https://img.shields.io/badge/Forge-4f46e5?style=flat-square" alt="Forge" />
+  <img src="https://img.shields.io/badge/NeoForge-ea580c?style=flat-square" alt="NeoForge" />
+  <img src="https://img.shields.io/badge/Paper-0284c7?style=flat-square" alt="Paper" />
+  <img src="https://img.shields.io/badge/Crossplay%20(GeyserMC)-0d9488?style=flat-square" alt="Crossplay GeyserMC" />
+  <img src="https://img.shields.io/badge/Modrinth-1bd96a?style=flat-square&logo=modrinth&logoColor=black" alt="Modrinth" />
+  <img src="https://img.shields.io/badge/CurseForge-f16436?style=flat-square&logo=curseforge&logoColor=white" alt="CurseForge" />
+  <img src="https://img.shields.io/badge/playit.gg-7c5cff?style=flat-square" alt="playit.gg" />
+  <img src="https://img.shields.io/badge/Discord%20Webhooks-5865f2?style=flat-square&logo=discord&logoColor=white" alt="Discord Webhooks" />
+</p>
+
+<p>🎮 Your local-first Minecraft Server Launcher &amp; Manager — Frameless Windows 11 Desktop App + Connected Web UI, zero terminal windows.</p>
+
+<p>
+  <a href="#screenshots">📸 Screenshots</a> &nbsp;·&nbsp;
+  <a href="#whats-new">✨ What's New</a> &nbsp;·&nbsp;
+  <a href="#quick-start">🚀 Quick Start</a> &nbsp;·&nbsp;
+  <a href="#how-it-works">🏗️ How It Works</a> &nbsp;·&nbsp;
+  <a href="SECURITY.md">🛡️ Security</a>
+</p>
+
+</div>
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <th align="center" width="50%">Home Dashboard &amp; Live Telemetry</th>
+    <th align="center" width="50%">Content Hub &amp; Server-Safe Modpacks</th>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshot-home.png" alt="ALauncher Home Dashboard" width="100%" /></td>
+    <td><img src="docs/assets/screenshot-content-hub.png" alt="ALauncher Content Hub with Server-Safe Modpacks" width="100%" /></td>
+  </tr>
+</table>
+
+<details>
+  <summary><strong>More Screenshots</strong></summary>
+  <br />
+  <table>
+    <tr>
+      <th align="center">Play with Friends — Built-in playit.gg Tunnel (Zero Port Forwarding)</th>
+    </tr>
+    <tr>
+      <td><img src="docs/assets/screenshot-playit.png" alt="ALauncher Play with Friends playit.gg" width="100%" /></td>
+    </tr>
+  </table>
+</details>
+
+---
+
+## What's New
+
+- **[v1.0.0: Frameless Windows 11 Desktop App, Bedrock Crossplay, Built-in playit.gg & 5-Layer Modpack Filter](CHANGELOG.md)**
+
+[All releases →](https://github.com/Kuranayami/ALauncher/releases) · [Changelog](CHANGELOG.md)
+
+---
+
+## Why ALauncher?
+
+Hosting a Minecraft server for friends shouldn't mean wrestling with terminal windows, hunting down the right Java version, port-forwarding your home router, or debugging crashes caused by client-only shaders buried inside a 200-mod pack.
+
+ALauncher turns self-hosting into a clean, native launcher experience. Run it as a **frameless Windows 11 desktop app (`ALauncher.exe`)** or as a **silent local website (`http://127.0.0.1:8765`)**—both connect to the exact same local backend and `data/` folder with instant live sync.
+
+- 🚀 **Every Server Engine in 1 Click** — Provision Vanilla, Fabric, Forge, NeoForge, Paper, or **Java + Bedrock Crossplay** (`GeyserMC + Floodgate`), with automatic SHA-256 verified portable **Eclipse Temurin Java** (25, 21, 17, 8).
+- 🛡️ **5-Layer Client-Mod Filter** — Hides pure client-only modpacks in Content Hub, pre-verifies `.mrpack` and CurseForge mods via Modrinth SHA-1 and CurseForge tags before downloading, strips client shaders/resourcepacks, and inspects Fabric/Forge/NeoForge manifests, dependencies, and client-only mixins so modpack servers start cleanly.
+- 🌐 **Play with Friends (`playit.gg`) Built In** — 1-click download & SHA-256 verification of the official `playitd` daemon, guided browser pairing, and live `.joinmc.link` copy chips right inside ALauncher—no router port forwarding and your home IP stays private.
+- 📦 **Import & Export Existing Servers** — Bring any existing Minecraft server folder (**Copy** or **Link in-place**) or `.zip` archive with automatic loader, version, world, mod, and `server.properties` detection, or export portable Full / Template `.zip` bundles.
+- 🧠 **Smart Crash Analyzer & Automation** — Live WebSocket console, plain-English crash diagnosis with 1-click fixes, crash auto-restart (with loop protection), scheduled world backups with pruning, scheduled restarts with in-game warnings, and 1-click Mod & Engine updates.
+- 🎨 **Zero Terminal Windows & 5 Themes** — Frameless glowing desktop UI, windowless `pythonw.exe` background website launcher, MOTD designer, 64×64 `server-icon.png` uploader, safe config file editor, Worlds & Datapacks manager, Discord webhook alerts, and 5 themes.
+
+### One Launcher, Every Server Style
+
+Choose the exact server software your group wants—ALauncher handles the Java runtime, flags, plugins, and compatibility automatically.
+
+| What you want | Engine | What you get |
+| :--- | :---: | :--- |
+| Pure survival with friends | `vanilla` | Official Mojang server `.jar` with SHA-1 verification and matching portable Java |
+| Fast modern modded SMP | `fabric` | Lightweight Fabric loader + 1-click Modrinth mods & 5-layer client-mod filtering |
+| Classic & CurseForge modpacks | `forge` | Automated `--installServer` provisioning + `.mrpack` / CurseForge `.zip` support |
+| Next-gen modded MC (1.20.4 – 26.x) | `neoforge` | Modern NeoForge installer + optional Java & Bedrock Crossplay toggle |
+| High-TPS plugin server | `paper` | PaperMC builds with Aikar's flags, plugin hub, and 1-click engine updates |
+| PC + Mobile + Console together | `crossplay` | Paper + SHA-256 verified **GeyserMC & Floodgate** (Java TCP `:25565` + Bedrock UDP `:19132`) |
+
+---
+
+## How It Works
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="ALauncher Architecture Diagram" width="100%" />
+</p>
+
+Both **`ALauncher.exe`** and the local website (**`http://127.0.0.1:8765`**) talk to one localhost-only FastAPI engine and share a single gitignored `data/` folder (`servers/`, `runtimes/`, `playit/`, `exports/`, `config.json`). Every subprocess—Minecraft JVMs, `playitd`, Forge/NeoForge installers, and folder pickers—runs invisibly without popping up console windows.
+
+---
+
+## Quick Start
+
+Pick whichever way you prefer—**both share the exact same design, features, and live server data**:
+
+### Option A: Windows 11 Desktop App (`ALauncher.exe`) — Recommended
+1. Download **`ALauncher.exe`** from the [latest GitHub Release](https://github.com/Kuranayami/ALauncher/releases) *(or build it locally by double-clicking `build-windows-exe.bat`)*.
+2. Double-click **`ALauncher.exe`** — no Python, Node.js, or terminal window required.
+3. Click **`Open Web`** in the top bar anytime to open the exact same connected dashboard in your browser simultaneously.
+
+> Want to run `ALauncher.exe` silently in website-only mode? Launch `ALauncher.exe --web`.
+
+### Option B: Local Website (Windows / macOS / Linux)
+
+**Prerequisites:** [Python 3.10+](https://www.python.org/downloads/) and [Node.js 18+](https://nodejs.org/) *(Node.js is only needed once to build the web UI; Java is optional since ALauncher installs portable Temurin JREs in 1 click)*.
+
+#### Windows (One-Click — Silent Background Launch)
+```powershell
+git clone https://github.com/Kuranayami/ALauncher.git
+cd ALauncher
+.\start-alauncher.bat
+```
+On first run it creates `.venv`, installs dependencies, builds the frontend, then launches silently via windowless `pythonw.exe` and opens **`http://127.0.0.1:8765`** with no terminal window left open. Click **`Stop Website`** in the top-right bar anytime to shut everything down cleanly.
+
+#### macOS / Linux
+```bash
+git clone https://github.com/Kuranayami/ALauncher.git
+cd ALauncher
+chmod +x start-alauncher.sh
+./start-alauncher.sh
+```
+
+---
+
+## Letting Friends Join Safely
+
+ALauncher keeps your control panel strictly private on `127.0.0.1` and separates it completely from your game ports:
+
+| Port | Service | Who Should Access It |
+| :--- | :--- | :--- |
+| **`8765`** | ALauncher Control Panel | **Only you (`127.0.0.1`) — NEVER forward or expose publicly** |
+| **`25565`** (TCP) | Minecraft Java Server | Friends on PC (Java Edition) |
+| **`19132`** (UDP) | Bedrock Crossplay *(optional)* | Friends on Mobile, Xbox, PlayStation, Switch, or Windows Bedrock |
+
+**Fastest way (no router settings):** Open the **Play with Friends** tab -> **Install playit.gg Agent** -> **Start Tunnel** -> link your account in browser -> copy your live `.joinmc.link` address and send it to friends.
+
+---
+
+## Security
+
+ALauncher is hardened for safe local self-hosting out of the box—see [SECURITY.md](SECURITY.md) for the full threat model:
+
+- **Loopback Isolation**: Strictly bound to `127.0.0.1` with Host-header (anti-DNS-rebinding), Origin / `Sec-Fetch-Site` (anti-CSRF), and WebSocket origin validation.
+- **Verified Official Downloads**: HTTPS + domain allowlists (SSRF protection) with SHA-256 / SHA-512 / SHA-1 checksum verification on Adoptium Java, Mojang, PaperMC, GeyserMC/Floodgate, `playitd`, and Modrinth downloads.
+- **Safe Archives & Filesystem Boundaries**: Zip-Slip, symlink, and zip-bomb extraction limits + protected OS/home folder guards.
+- **Secret Hygiene**: CurseForge API keys, Discord webhooks, and `playit.toml` stay inside gitignored `data/` and are never echoed back in plaintext over HTTP.
+
+---
+
+## Project Structure
+
+```text
+ALauncher/
+├── backend/                  # FastAPI localhost engine, loaders, 5-layer mod filter, playit.gg, automation
+├── desktop/                  # Frameless Windows 11 WebView2 wrapper, icon generator & PyInstaller spec
+├── frontend/                 # React 19 + TypeScript + Tailwind CSS v4 + Framer Motion UI
+├── docs/assets/              # README screenshots, logo & SVG architecture diagram
+├── tests/                    # Automated security & modpack client-mod filter unit tests
+├── start-alauncher.bat       # Windows 1-click silent launcher (windowless pythonw.exe)
+├── start-alauncher.sh        # macOS / Linux launcher
+└── build-windows-exe.bat     # 1-click Windows 11 ALauncher.exe builder
+```
+
+---
+
+## Contributing & License
+
+Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request.
+
+Released under the [MIT License](LICENSE).

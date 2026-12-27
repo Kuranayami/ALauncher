@@ -1,0 +1,45 @@
+# Runtime data, local servers, portable Java runtimes, exports & API keys (NEVER commit!)
+data/
+
+# PyInstaller build outputs (distribute ALauncher.exe via GitHub Releases)
+build/
+dist/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+
+# Logs & temp files
+*.log
+*.tmp
+*.bak
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

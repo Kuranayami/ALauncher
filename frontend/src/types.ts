@@ -1,0 +1,433 @@
+export type LoaderType = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'paper' | 'crossplay';
+export type JvmPreset = 'default' | 'aikar' | 'g1gc' | 'custom';
+export type ServerStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
+export type ModEnvironment = 'client_only' | 'server_only' | 'both' | 'unknown';
+
+export interface ServerRuntimeStatus {
+  status: ServerStatus;
+  pid: number | null;
+  uptime_seconds: number;
+  cpu_percent: number;
+  ram_mb: number;
+  online_players: string[];
+  player_count: number;
+  exit_code: number | null;
+}
+
+export interface CrossplayState {
+  supported: boolean;
+  enabled: boolean;
+  geyser_installed: boolean;
+  floodgate_installed: boolean;
+  geyser_file: string | null;
+  floodgate_file: string | null;
+  bedrock_port: number;
+}
+
+export interface ServerRecord {
+  id: string;
+  name: string;
+  loader: LoaderType;
+  mc_version: string;
+  loader_version: string | null;
+  required_java: number;
+  min_ram_mb: number;
+  max_ram_mb: number;
+  port: number;
+  motd: string;
+  max_players: number;
+  java_path: string | null;
+  jvm_preset: JvmPreset;
+  custom_jvm_args: string;
+  install_status: 'installing' | 'ready' | 'error';
+  install_error: string | null;
+  modpack_name?: string | null;
+  eula_accepted: boolean;
+  mod_count: number;
+  backup_count: number;
+  linked?: boolean;
+  has_icon?: boolean;
+  bedrock_port?: number;
+  crossplay_enabled?: boolean;
+  crossplay?: CrossplayState;
+  automation?: ServerAutomationConfig;
+  path: string;
+  created_at: string;
+  runtime: ServerRuntimeStatus;
+}
+
+export interface ServerAutomationConfig {
+  auto_restart_on_crash: boolean;
+  max_crash_restarts: number;
+  crash_window_minutes: number;
+  scheduled_backup_enabled: boolean;
+  backup_interval_hours: number;
+  backup_keep_last: number;
+  scheduled_restart_enabled: boolean;
+  restart_interval_hours: number;
+  restart_warn_seconds: number;
+}
+
+export interface CrashFinding {
+  id: string;
+  severity: 'error' | 'warn' | 'info';
+  title: string;
+  summary: string;
+  evidence: string;
+  fix_action: string | null;
+  fix_label: string | null;
+  fix_payload: Record<string, unknown>;
+}
+
+export interface DiagnosticsResult {
+  status: 'no_logs' | 'healthy' | 'issues_found';
+  crash_reports: Array<{ filename: string; path: string; size_bytes: number; modified_at: string }>;
+  findings: CrashFinding[];
+  analyzed_at: string;
+}
+
+export interface ServerFileEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size_bytes: number;
+  editable: boolean;
+  modified_at: string;
+}
+
+export interface WorldsAndDatapacksState {
+  level_name: string;
+  dimensions: Array<{
+    id: 'overworld' | 'nether' | 'end';
+    label: string;
+    path: string;
+    exists: boolean;
+    size_bytes: number;
+  }>;
+  datapacks: Array<{
+    filename: string;
+    enabled: boolean;
+    size_bytes: number;
+    is_dir: boolean;
+    modified_at: string;
+  }>;
+}
+
+export interface ModUpdateEntry {
+  current_filename: string;
+  mod_name: string;
+  current_version: string;
+  latest_version: string;
+  latest_filename: string;
+  project_id?: string;
+  version_id?: string;
+  date_published?: string;
+}
+
+export interface EngineUpdateInfo {
+  loader: LoaderType;
+  mc_version: string;
+  current_build: string;
+  latest_build: string;
+  latest_label?: string;
+  update_available: boolean;
+}
+
+export interface HostStats {
+  cpu_percent: number;
+  cpu_cores: number;
+  ram_used_gb: number;
+  ram_total_gb: number;
+  ram_percent: number;
+  disk_free_gb: number;
+  disk_total_gb: number;
+  running_servers: number;
+}
+
+export interface JavaInstallation {
+  path: string;
+  major: number;
+  version: string;
+  vendor: string;
+  source: 'managed' | 'system' | 'minecraft' | 'custom';
+}
+
+export interface JavaRecommendation {
+  major: number;
+  label: string;
+  recommended_for: string;
+  installed: boolean;
+}
+
+export interface SystemInfo {
+  app_name: string;
+  version: string;
+  data_dir: string;
+  host: HostStats;
+  java_count: number;
+  java_installations: JavaInstallation[];
+  server_count: number;
+  curseforge_configured: boolean;
+}
+
+export interface BackgroundTask {
+  id: string;
+  title: string;
+  kind: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  progress: number;
+  message: string;
+  server_id: string | null;
+  result: unknown;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConsoleLogEntry {
+  ts: string;
+  level: 'info' | 'warn' | 'error' | 'system' | 'success';
+  line: string;
+}
+
+export interface ModItem {
+  filename: string;
+  display_filename: string;
+  name: string;
+  mod_id: string | null;
+  version: string;
+  description: string;
+  authors: string[];
+  loader: string;
+  enabled: boolean;
+  size_bytes: number;
+  modified_at: string;
+  environment?: ModEnvironment;
+  environment_reason?: string;
+  sha1?: string;
+}
+
+export interface PropertySchemaField {
+  key: string;
+  label: string;
+  category: string;
+  type: 'text' | 'number' | 'boolean' | 'select';
+  options?: string[];
+  min?: number;
+  max?: number;
+  description: string;
+}
+
+export interface PropertiesPayload {
+  properties: Record<string, string>;
+  raw_text: string;
+  schema: PropertySchemaField[];
+  eula_accepted: boolean;
+}
+
+export interface BrowseHit {
+  source: 'modrinth' | 'curseforge';
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  author: string;
+  icon_url: string | null;
+  banner_url?: string | null;
+  downloads: number;
+  categories: string[];
+  versions?: string[];
+  project_type: string;
+  server_side?: string;
+  client_side?: string;
+  environment?: ModEnvironment;
+  date_modified: string;
+  url: string;
+}
+
+export interface ModrinthVersion {
+  id: string;
+  name: string;
+  version_number: string;
+  version_type: string;
+  loaders: string[];
+  game_versions: string[];
+  downloads: number;
+  date_published: string;
+  file: {
+    url: string;
+    filename: string;
+    size: number;
+    primary: boolean;
+  } | null;
+}
+
+export interface PlayersState {
+  online: string[];
+  ops: Array<{ uuid: string; name: string; level: number; bypassesPlayerLimit?: boolean }>;
+  whitelist: Array<{ uuid: string; name: string }>;
+  banned_players: Array<{ uuid: string; name: string; created: string; reason: string; source: string }>;
+  banned_ips: Array<{ ip: string; created: string; reason: string; source: string }>;
+}
+
+export interface BackupEntry {
+  filename: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface PlayitTunnel {
+  id: string;
+  display_address: string;
+  destination: string;
+  local_port: number | null;
+  is_disabled: boolean;
+  disabled_reason?: string | null;
+}
+
+export interface PlayitStatus {
+  installed: boolean;
+  installed_version: string;
+  running: boolean;
+  phase:
+    | 'offline'
+    | 'starting'
+    | 'waiting_for_secret'
+    | 'running'
+    | 'stopping'
+    | 'has_invalid_secret'
+    | 'disabled_over_limit'
+    | 'error'
+    | string;
+  has_secret: boolean;
+  account_status: string;
+  agent_id: string;
+  tunnels: PlayitTunnel[];
+  pending_tunnels: Array<{ id: string; status_msg: string }>;
+  notices: Array<{ priority: string; message: string; resolve_link?: string | null }>;
+  stats: {
+    bytes_in: number;
+    bytes_out: number;
+    active_tcp: number;
+    active_udp: number;
+  };
+  last_error: string | null;
+  claim: {
+    active: boolean;
+    url: string | null;
+    status: string | null;
+    error: string | null;
+  };
+  logs: Array<{ ts: string; level: string; message: string }>;
+}
+
+export interface GlobalSettings {
+  curseforge_api_key: string;
+  has_curseforge_key?: boolean;
+  curseforge_key_preview?: string;
+  clear_curseforge_key?: boolean;
+  discord_webhook_url?: string;
+  has_discord_webhook?: boolean;
+  discord_webhook_preview?: string;
+  clear_discord_webhook?: boolean;
+  discord_notify_start?: boolean;
+  discord_notify_stop?: boolean;
+  discord_notify_crash?: boolean;
+  discord_notify_players?: boolean;
+  default_min_ram_mb: number;
+  default_max_ram_mb: number;
+  default_port: number;
+  default_jvm_preset: JvmPreset;
+  auto_accept_eula: boolean;
+  auto_download_java: boolean;
+  theme?: 'violet' | 'emerald' | 'nether' | 'end' | 'ocean' | 'daylight';
+}
+
+export interface LoaderVersionItem {
+  id: string;
+  stable: boolean;
+  recommended?: string | null;
+  latest?: string | null;
+}
+
+export interface LoaderBuildItem {
+  id: string;
+  label: string;
+  recommended: boolean;
+  stable?: boolean;
+}
+
+export interface ModpackInspectResult {
+  format: 'mrpack' | 'curseforge' | 'custom_zip';
+  name: string;
+  version: string;
+  mc_version: string | null;
+  loader: LoaderType | null;
+  loader_version: string | null;
+  file_count: number;
+  server_files_count?: number;
+  client_only_count?: number;
+  client_only_preview?: string[];
+}
+
+export interface ServerInspectResult {
+  source_path?: string;
+  has_alauncher_manifest: boolean;
+  name: string;
+  loader: LoaderType;
+  mc_version: string;
+  mc_version_detected: boolean;
+  loader_version: string | null;
+  required_java: number;
+  min_ram_mb: number;
+  max_ram_mb: number;
+  jvm_preset: JvmPreset;
+  custom_jvm_args: string;
+  port: number;
+  motd: string;
+  eula_accepted?: boolean;
+  has_server_properties?: boolean;
+  has_world: boolean;
+  level_name: string;
+  mods_count: number;
+  plugins_count: number;
+  backup_count?: number;
+  has_launchable: boolean;
+  root_jars: string[];
+  file_count?: number;
+  size_bytes: number;
+}
+
+export interface ServerExportEntry {
+  filename: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export interface PyWebviewDesktopApi {
+  get_mode?: () => Promise<{
+    desktop: boolean;
+    web_url: string;
+    shared_with_website: boolean;
+    owns_backend?: boolean;
+    maximized?: boolean;
+  }>;
+  open_in_browser?: () => Promise<boolean>;
+  set_titlebar_theme?: (mode: 'dark' | 'light') => Promise<boolean>;
+  minimize_window?: () => Promise<boolean>;
+  toggle_maximize?: () => Promise<boolean>;
+  is_maximized?: () => Promise<boolean>;
+  start_drag?: (relX?: number) => Promise<boolean>;
+  begin_resize?: (edge: string) => Promise<boolean>;
+  step_resize?: () => Promise<boolean>;
+  end_resize?: () => Promise<boolean>;
+  close_window?: () => Promise<boolean>;
+}
+
+declare global {
+  interface Window {
+    pywebview?: {
+      api?: PyWebviewDesktopApi;
+    };
+  }
+}

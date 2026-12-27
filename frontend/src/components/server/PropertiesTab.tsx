@@ -1,0 +1,466 @@
+import { ArrowUpCircle, Code, Loader2, RefreshCw, Save } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../../api';
+import type {
+  EngineUpdateInfo,
+  JavaInstallation,
+  JvmPreset,
+  PropertiesPayload,
+  ServerRecord,
+} from '../../types';
+import { SpringToggle } from '../badges';
+import { MotdIconDesigner } from './MotdIconDesigner';
+
+interface PropertiesTabProps {
+  server: ServerRecord;
+  javaInstallations: JavaInstallation[];
+  onServerUpdated: (srv: ServerRecord) => void;
+  onTasksStarted: () => void;
+  onNotify: (msg: string, type?: 'success' | 'error') => void;
+}
+
+export function PropertiesTab({
+  server,
+  javaInstallations,
+  onServerUpdated,
+  onTasksStarted,
+  onNotify,
+}: PropertiesTabProps) {
+  const [payload, setPayload] = useState<PropertiesPayload | null>(null);
+  const [propsState, setPropsState] = useState<Record<string, string>>({});
+  const [rawText, setRawText] = useState('');
+  const [rawMode, setRawMode] = useState(false);
+  const [activeCategory, setActiveCategory] = useState('General');
+  const [loading, setLoading] = useState(true);
+  const [savingProps, setSavingProps] = useState(false);
+  const [engineUpdate, setEngineUpdate] = useState<EngineUpdateInfo | null>(null);
+  const [checkingEngine, setCheckingEngine] = useState(false);
+  const [updatingEngine, setUpdatingEngine] = useState(false);
+
+  const [eulaAccepted, setEulaAccepted] = useState(server.eula_accepted);
+  const [minRam, setMinRam] = useState(server.min_ram_mb);
+  const [maxRam, setMaxRam] = useState(server.max_ram_mb);
+  const [jvmPreset, setJvmPreset] = useState<JvmPreset>(server.jvm_preset);
+  const [customJvmArgs, setCustomJvmArgs] = useState(server.custom_jvm_args || '');
+  const [javaPath, setJavaPath] = useState(server.java_path || '');
+  const [savingJvm, setSavingJvm] = useState(false);
+
+  const loadProperties = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api.getProperties(server.id);
+      setPayload(data);
+      setPropsState(data.properties);
+      setRawText(data.raw_text);
+      setEulaAccepted(data.eula_accepted);
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [server.id, onNotify]);
+
+  useEffect(() => {
+    loadProperties();
+    setMinRam(server.min_ram_mb);
+    setMaxRam(server.max_ram_mb);
+    setJvmPreset(server.jvm_preset);
+    setCustomJvmArgs(server.custom_jvm_args || '');
+    setJavaPath(server.java_path || '');
+  }, [loadProperties, server]);
+
+  const handleSaveJvm = async () => {
+    setSavingJvm(true);
+    try {
+      const updated = await api.updateServer(server.id, {
+        min_ram_mb: Math.min(minRam, maxRam),
+        max_ram_mb: maxRam,
+        jvm_preset: jvmPreset,
+        custom_jvm_args: customJvmArgs,
+        java_path: javaPath || null,
+        eula_accepted: eulaAccepted,
+      });
+      onServerUpdated(updated);
+      onNotify('Saved runtime settings', 'success');
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setSavingJvm(false);
+    }
+  };
+
+  const handleSaveProperties = async () => {
+    setSavingProps(true);
+    try {
+      const saved = await api.updateProperties(
+        server.id,
+        rawMode ? { raw_text: rawText } : { properties: propsState }
+      );
+      setPayload(saved);
+      setPropsState(saved.properties);
+      setRawText(saved.raw_text);
+      onNotify('Saved server.properties (restart to apply)', 'success');
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setSavingProps(false);
+    }
+  };
+
+  const handleCheckEngine = async () => {
+    setCheckingEngine(true);
+    try {
+      const info = await api.checkEngineUpdate(server.id);
+      setEngineUpdate(info);
+      if (info.update_available) {
+        onNotify(
+          `Newer ${info.loader} build available for MC ${info.mc_version}: ${info.latest_build}`,
+          'success'
+        );
+      } else {
+        onNotify(`${info.loader} (${info.current_build || info.mc_version}) is up to date!`, 'success');
+      }
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setCheckingEngine(false);
+    }
+  };
+
+  const handleApplyEngineUpdate = async () => {
+    setUpdatingEngine(true);
+    try {
+      await api.updateEngine(server.id, true);
+      onTasksStarted();
+      setEngineUpdate(null);
+      onNotify('Updating server engine (with automatic pre-update world backup)...', 'success');
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setUpdatingEngine(false);
+    }
+  };
+
+  const isLive = server.runtime.status === 'running' || server.runtime.status === 'starting';
+
+  const categories = payload
+    ? Array.from(new Set(payload.schema.map((f) => f.category)))
+    : ['General', 'World', 'Network & Performance', 'Security'];
+
+  return (
+    <div className="space-y-5">
+      {/* Live MOTD Designer & 64x64 server-icon.png Uploader */}
+      <MotdIconDesigner
+        server={server}
+        motd={propsState['motd'] ?? server.motd ?? ''}
+        onChangeMotd={(next) =>
+          setPropsState((prev) => ({
+            ...prev,
+            motd: next,
+          }))
+        }
+        onIconChanged={() => onServerUpdated({ ...server, has_icon: true })}
+        onNotify={onNotify}
+      />
+
+      {/* Runtime & Memory */}
+      <div className="surface rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+              Runtime, memory, engine updates &amp; EULA
+            </h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              Java executable, memory allocation, JVM flags, engine build, and eula.txt
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {server.loader !== 'vanilla' && (
+              <button
+                type="button"
+                disabled={checkingEngine}
+                onClick={handleCheckEngine}
+                className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${checkingEngine ? 'animate-spin' : ''}`} />
+                <span>Check Engine Update</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={savingJvm}
+              onClick={handleSaveJvm}
+              className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+            >
+              {savingJvm ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>Save runtime</span>
+            </button>
+          </div>
+        </div>
+
+        {engineUpdate?.update_available && (
+          <div className="p-3 rounded-xl accent-pill flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs">
+              <strong>Engine update available:</strong> {engineUpdate.loader}{' '}
+              <code className="font-mono">{engineUpdate.current_build || 'current'}</code> →{' '}
+              <code className="font-mono font-bold">{engineUpdate.latest_build}</code> (MC {engineUpdate.mc_version})
+            </div>
+            <button
+              type="button"
+              disabled={updatingEngine || isLive}
+              onClick={handleApplyEngineUpdate}
+              title={isLive ? 'Stop server before updating engine' : 'Create backup & update engine'}
+              className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+            >
+              {updatingEngine ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ArrowUpCircle className="w-3.5 h-3.5" />
+              )}
+              <span>{isLive ? 'Stop Server to Update' : 'Backup & Update Engine'}</span>
+            </button>
+          </div>
+        )}
+
+        <div className="p-3 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] flex items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold text-[var(--text-primary)]">
+              Mojang Server EULA (eula.txt)
+            </div>
+            <div className="text-[11px] text-[var(--text-muted)]">Required to start the server</div>
+          </div>
+          <SpringToggle
+            checked={eulaAccepted}
+            onChange={() => setEulaAccepted((v) => !v)}
+            title="Toggle Mojang EULA"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="flex justify-between text-xs text-[#969ba6] mb-1.5">
+              <span>Min memory (-Xms)</span>
+              <span className="font-mono text-[#eceef2]">{(minRam / 1024).toFixed(1)} GB</span>
+            </label>
+            <input
+              type="range"
+              min={512}
+              max={16384}
+              step={512}
+              value={minRam}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setMinRam(v);
+                if (v > maxRam) setMaxRam(v);
+              }}
+              className="w-full accent-[#26b562]"
+            />
+          </div>
+          <div>
+            <label className="flex justify-between text-xs text-[#969ba6] mb-1.5">
+              <span>Max memory (-Xmx)</span>
+              <span className="font-mono text-[#eceef2]">{(maxRam / 1024).toFixed(1)} GB</span>
+            </label>
+            <input
+              type="range"
+              min={1024}
+              max={16384}
+              step={512}
+              value={maxRam}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setMaxRam(v);
+                if (v < minRam) setMinRam(v);
+              }}
+              className="w-full accent-[#26b562]"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs text-[#969ba6] mb-1">
+              Java runtime (needs Java {server.required_java})
+            </label>
+            <select
+              value={javaPath}
+              onChange={(e) => setJavaPath(e.target.value)}
+              className="input-field w-full px-3 py-2 rounded-lg text-xs font-mono"
+            >
+              <option value="">Auto-select best Java {server.required_java}</option>
+              {javaInstallations.map((j) => (
+                <option key={j.path} value={j.path}>
+                  Java {j.major} ({j.version} — {j.vendor}) [{j.source}]
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-[#969ba6] mb-1">JVM flags preset</label>
+            <select
+              value={jvmPreset}
+              onChange={(e) => setJvmPreset(e.target.value as JvmPreset)}
+              className="input-field w-full px-3 py-2 rounded-lg text-xs"
+            >
+              <option value="aikar">Aikar&apos;s flags (recommended)</option>
+              <option value="g1gc">Balanced G1GC</option>
+              <option value="default">Standard defaults</option>
+              <option value="custom">Custom only</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs text-[#969ba6] mb-1">Extra JVM arguments</label>
+          <input
+            type="text"
+            value={customJvmArgs}
+            onChange={(e) => setCustomJvmArgs(e.target.value)}
+            placeholder="-Dfml.ignoreInvalidMinecraftCertificates=true"
+            className="input-field w-full px-3 py-2 rounded-lg text-xs font-mono"
+          />
+        </div>
+      </div>
+
+      {/* server.properties */}
+      <div className="surface rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#24272d] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-white font-mono">server.properties</h3>
+            <p className="text-xs text-[#8a8f98] mt-0.5">Gameplay, world, performance, and access controls</p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRawMode((v) => !v)}
+              className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+            >
+              <Code className="w-3.5 h-3.5" />
+              <span>{rawMode ? 'Visual view' : 'Raw text'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={savingProps}
+              onClick={handleSaveProperties}
+              className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+            >
+              {savingProps ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>Save properties</span>
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="py-12 flex items-center justify-center gap-2 text-[#8a8f98] text-xs">
+            <Loader2 className="w-4 h-4 animate-spin text-[#26b562]" />
+            <span>Loading server.properties...</span>
+          </div>
+        ) : rawMode ? (
+          <div className="p-4">
+            <textarea
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              rows={20}
+              spellCheck={false}
+              className="input-field w-full p-3.5 rounded-lg font-mono text-xs leading-relaxed"
+            />
+          </div>
+        ) : (
+          <div>
+            <div className="px-5 pt-2 border-b border-[#22252b] flex flex-wrap gap-1">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setActiveCategory(cat)}
+                  className={`px-3 py-2 text-xs font-medium border-b-2 -mb-px transition cursor-pointer ${
+                    activeCategory === cat
+                      ? 'border-[#26b562] text-white'
+                      : 'border-transparent text-[#8a8f98] hover:text-[#d0d4dc]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+              {payload?.schema
+                .filter((f) => f.category === activeCategory)
+                .map((field) => {
+                  const val = propsState[field.key] ?? '';
+                  if (field.type === 'boolean') {
+                    const checked = val.toLowerCase() === 'true';
+                    return (
+                      <div
+                        key={field.key}
+                        className="p-3 rounded-lg bg-[#111214] border border-[#24272d] flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <div className="text-xs font-semibold text-white">{field.label}</div>
+                          <div className="text-[11px] text-[#767c88] mt-0.5">{field.description}</div>
+                        </div>
+                        <SpringToggle
+                          checked={checked}
+                          onChange={() =>
+                            setPropsState((prev) => ({
+                              ...prev,
+                              [field.key]: checked ? 'false' : 'true',
+                            }))
+                          }
+                        />
+                      </div>
+                    );
+                  }
+                  if (field.type === 'select') {
+                    return (
+                      <div
+                        key={field.key}
+                        className="p-3 rounded-lg bg-[#111214] border border-[#24272d]"
+                      >
+                        <label className="block text-xs font-semibold text-white">{field.label}</label>
+                        <p className="text-[11px] text-[#767c88] mb-2">{field.description}</p>
+                        <select
+                          value={val}
+                          onChange={(e) =>
+                            setPropsState((prev) => ({ ...prev, [field.key]: e.target.value }))
+                          }
+                          className="input-field w-full px-2.5 py-1.5 rounded-md text-xs"
+                        >
+                          {(field.options || []).map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={field.key}
+                      className="p-3 rounded-lg bg-[#111214] border border-[#24272d]"
+                    >
+                      <label className="block text-xs font-semibold text-white">{field.label}</label>
+                      <p className="text-[11px] text-[#767c88] mb-2">{field.description}</p>
+                      <input
+                        type={field.type === 'number' ? 'number' : 'text'}
+                        min={field.min}
+                        max={field.max}
+                        value={val}
+                        onChange={(e) =>
+                          setPropsState((prev) => ({ ...prev, [field.key]: e.target.value }))
+                        }
+                        className="input-field w-full px-2.5 py-1.5 rounded-md text-xs font-mono"
+                      />
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
