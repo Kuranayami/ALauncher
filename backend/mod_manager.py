@@ -1026,8 +1026,9 @@ async def search_modrinth(
         resp.raise_for_status()
         data = resp.json()
 
+    raw_hits = data.get("hits", [])
     hits = []
-    for h in data.get("hits", []):
+    for h in raw_hits:
         env, _ = _classify_modrinth_sides(h.get("client_side"), h.get("server_side"))
         # Guard against stale Modrinth search facets returning server_side=unsupported items
         if server_only and project_type in ("mod", "modpack") and env == "client_only":
@@ -1057,6 +1058,7 @@ async def search_modrinth(
         )
     return {
         "hits": hits,
+        "raw_count": len(raw_hits),
         "total_hits": data.get("total_hits", len(hits)),
         "offset": data.get("offset", offset),
         "limit": data.get("limit", limit),
@@ -1908,14 +1910,16 @@ async def search_curseforge(
     elif project_type == "plugin":
         class_id = CURSEFORGE_CLASS_PLUGINS
 
+    safe_page_size = max(1, min(50, limit))
+    safe_index = max(0, min(10000 - safe_page_size, offset))
     params: dict[str, Any] = {
         "gameId": CURSEFORGE_MINECRAFT_GAME_ID,
         "classId": class_id,
         "searchFilter": query,
         "sortField": 2,
         "sortOrder": "desc",
-        "pageSize": max(1, min(50, limit)),
-        "index": max(0, offset),
+        "pageSize": safe_page_size,
+        "index": safe_index,
     }
     if mc_version:
         params["gameVersion"] = mc_version
@@ -1928,8 +1932,9 @@ async def search_curseforge(
         resp.raise_for_status()
         data = resp.json()
 
+    raw_data = data.get("data", [])
     hits = []
-    for m in data.get("data", []):
+    for m in raw_data:
         logo = (m.get("logo") or {}).get("thumbnailUrl") or (m.get("logo") or {}).get("url")
         authors = [a.get("name", "") for a in m.get("authors", [])]
         slug = m.get("slug", "")
@@ -1954,9 +1959,10 @@ async def search_curseforge(
     pag = data.get("pagination", {})
     return {
         "hits": hits,
+        "raw_count": len(raw_data),
         "total_hits": pag.get("totalCount", len(hits)),
-        "offset": pag.get("index", offset),
-        "limit": pag.get("pageSize", limit),
+        "offset": pag.get("index", safe_index),
+        "limit": pag.get("pageSize", safe_page_size),
     }
 
 

@@ -300,11 +300,15 @@ displayName="Fancy Camera"
                 return _FakeResp()
 
         with patch("backend.mod_manager.httpx.AsyncClient", return_value=_FakeClient()):
-            res = asyncio.run(search_modrinth(query="", project_type="modpack", server_only=True))
+            res = asyncio.run(
+                search_modrinth(query="", project_type="modpack", server_only=True, limit=24, offset=24)
+            )
 
         facets = json.loads(captured_params["facets"])
         self.assertIn(["project_type:modpack"], facets)
         self.assertIn(["server_side:required", "server_side:optional"], facets)
+        self.assertEqual(captured_params["offset"], 24)
+        self.assertEqual(res["raw_count"], 2)
         # Ensure stale server_side=unsupported hits are also strictly dropped
         self.assertEqual([h["title"] for h in res["hits"]], ["Cobblemon Official"])
 

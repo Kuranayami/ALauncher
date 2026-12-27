@@ -181,8 +181,8 @@ export function PlayersTab({ server, onNotify }: PlayersTabProps) {
                 onClick={() => setSubTab(t.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition cursor-pointer ${
                   subTab === t.id
-                    ? 'border-[#26b562] text-white'
-                    : 'border-transparent text-[#8a8f98] hover:text-[#d0d4dc]'
+                    ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />

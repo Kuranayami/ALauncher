@@ -125,8 +125,8 @@ export function BackupsTab({ server, onTasksStarted, onNotify }: BackupsTabProps
 
       <div className="surface rounded-xl overflow-hidden">
         {loading ? (
-          <div className="py-12 flex items-center justify-center gap-2 text-[#8a8f98] text-xs">
-            <Loader2 className="w-4 h-4 animate-spin text-[#26b562]" />
+          <div className="py-12 flex items-center justify-center gap-2 text-[var(--text-muted)] text-xs">
+            <Loader2 className="w-4 h-4 animate-spin accent-text" />
             <span>Loading backups...</span>
           </div>
         ) : backups.length === 0 ? (

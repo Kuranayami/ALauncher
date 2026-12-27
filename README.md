@@ -8,7 +8,7 @@
 <p><strong>Host the Minecraft server itself. Leave the setup, mod filtering, and tunnels to ALauncher.</strong></p>
 
 <p>
-  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.0.0-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.0.0" /></a>
+  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.0.1-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.0.1" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-7c5cff?style=for-the-badge" alt="Cross-platform" />
   <img src="https://img.shields.io/badge/MODE-DESKTOP%20EXE%20%2B%20WEB%20UI-3b5bfd?style=for-the-badge" alt="Desktop EXE and Web UI" />
@@ -78,6 +78,7 @@
 
 ## What's New
 
+- **[v1.0.1: Content Hub Load More (Modpacks, Mods & Plugins) + Properties & Console Stability Fixes](CHANGELOG.md)**
 - **[v1.0.0: Frameless Windows 11 Desktop App, Bedrock Crossplay, Built-in playit.gg & 5-Layer Modpack Filter](CHANGELOG.md)**
 
 [All releases →](https://github.com/Kuranayami/ALauncher/releases) · [Changelog](CHANGELOG.md)

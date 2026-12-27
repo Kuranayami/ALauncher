@@ -1,5 +1,5 @@
 import { ArrowUpCircle, Code, Loader2, RefreshCw, Save } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import type {
   EngineUpdateInfo,
@@ -45,10 +45,12 @@ export function PropertiesTab({
   const [javaPath, setJavaPath] = useState(server.java_path || '');
   const [savingJvm, setSavingJvm] = useState(false);
 
-  const loadProperties = useCallback(async () => {
+  const loadedServerIdRef = useRef<string | null>(null);
+
+  const loadProperties = useCallback(async (serverId: string) => {
     setLoading(true);
     try {
-      const data = await api.getProperties(server.id);
+      const data = await api.getProperties(serverId);
       setPayload(data);
       setPropsState(data.properties);
       setRawText(data.raw_text);
@@ -58,16 +60,29 @@ export function PropertiesTab({
     } finally {
       setLoading(false);
     }
-  }, [server.id, onNotify]);
+  }, [onNotify]);
 
+  // Only load properties & sync JVM inputs when switching servers — NEVER reset user edits on 4s background polls!
   useEffect(() => {
-    loadProperties();
+    if (loadedServerIdRef.current === server.id) return;
+    loadedServerIdRef.current = server.id;
+    loadProperties(server.id);
     setMinRam(server.min_ram_mb);
     setMaxRam(server.max_ram_mb);
     setJvmPreset(server.jvm_preset);
     setCustomJvmArgs(server.custom_jvm_args || '');
     setJavaPath(server.java_path || '');
-  }, [loadProperties, server]);
+    setEulaAccepted(server.eula_accepted);
+  }, [
+    loadProperties,
+    server.id,
+    server.min_ram_mb,
+    server.max_ram_mb,
+    server.jvm_preset,
+    server.custom_jvm_args,
+    server.java_path,
+    server.eula_accepted,
+  ]);
 
   const handleSaveJvm = async () => {
     setSavingJvm(true);
@@ -238,9 +253,9 @@ export function PropertiesTab({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="flex justify-between text-xs text-[#969ba6] mb-1.5">
+            <label className="flex justify-between text-xs text-[var(--text-secondary)] mb-1.5">
               <span>Min memory (-Xms)</span>
-              <span className="font-mono text-[#eceef2]">{(minRam / 1024).toFixed(1)} GB</span>
+              <span className="font-mono text-[var(--text-primary)]">{(minRam / 1024).toFixed(1)} GB</span>
             </label>
             <input
               type="range"
@@ -253,13 +268,13 @@ export function PropertiesTab({
                 setMinRam(v);
                 if (v > maxRam) setMaxRam(v);
               }}
-              className="w-full accent-[#26b562]"
+              className="w-full accent-range"
             />
           </div>
           <div>
-            <label className="flex justify-between text-xs text-[#969ba6] mb-1.5">
+            <label className="flex justify-between text-xs text-[var(--text-secondary)] mb-1.5">
               <span>Max memory (-Xmx)</span>
-              <span className="font-mono text-[#eceef2]">{(maxRam / 1024).toFixed(1)} GB</span>
+              <span className="font-mono text-[var(--text-primary)]">{(maxRam / 1024).toFixed(1)} GB</span>
             </label>
             <input
               type="range"
@@ -272,14 +287,14 @@ export function PropertiesTab({
                 setMaxRam(v);
                 if (v < minRam) setMinRam(v);
               }}
-              className="w-full accent-[#26b562]"
+              className="w-full accent-range"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs text-[#969ba6] mb-1">
+            <label className="block text-xs text-[var(--text-secondary)] mb-1">
               Java runtime (needs Java {server.required_java})
             </label>
             <select
@@ -296,7 +311,7 @@ export function PropertiesTab({
             </select>
           </div>
           <div>
-            <label className="block text-xs text-[#969ba6] mb-1">JVM flags preset</label>
+            <label className="block text-xs text-[var(--text-secondary)] mb-1">JVM flags preset</label>
             <select
               value={jvmPreset}
               onChange={(e) => setJvmPreset(e.target.value as JvmPreset)}
@@ -311,7 +326,7 @@ export function PropertiesTab({
         </div>
 
         <div>
-          <label className="block text-xs text-[#969ba6] mb-1">Extra JVM arguments</label>
+          <label className="block text-xs text-[var(--text-secondary)] mb-1">Extra JVM arguments</label>
           <input
             type="text"
             value={customJvmArgs}
@@ -323,11 +338,11 @@ export function PropertiesTab({
       </div>
 
       {/* server.properties */}
-      <div className="surface rounded-xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#24272d] flex flex-wrap items-center justify-between gap-3">
+      <div className="surface rounded-2xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-white font-mono">server.properties</h3>
-            <p className="text-xs text-[#8a8f98] mt-0.5">Gameplay, world, performance, and access controls</p>
+            <h3 className="text-sm font-semibold text-[var(--text-primary)] font-mono">server.properties</h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">Gameplay, world, performance, and access controls</p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -352,8 +367,8 @@ export function PropertiesTab({
         </div>
 
         {loading ? (
-          <div className="py-12 flex items-center justify-center gap-2 text-[#8a8f98] text-xs">
-            <Loader2 className="w-4 h-4 animate-spin text-[#26b562]" />
+          <div className="py-12 flex items-center justify-center gap-2 text-[var(--text-muted)] text-xs">
+            <Loader2 className="w-4 h-4 animate-spin accent-text" />
             <span>Loading server.properties...</span>
           </div>
         ) : rawMode ? (
@@ -368,7 +383,7 @@ export function PropertiesTab({
           </div>
         ) : (
           <div>
-            <div className="px-5 pt-2 border-b border-[#22252b] flex flex-wrap gap-1">
+            <div className="px-5 pt-2 border-b border-[var(--border-subtle)] flex flex-wrap gap-1">
               {categories.map((cat) => (
                 <button
                   key={cat}
@@ -376,8 +391,8 @@ export function PropertiesTab({
                   onClick={() => setActiveCategory(cat)}
                   className={`px-3 py-2 text-xs font-medium border-b-2 -mb-px transition cursor-pointer ${
                     activeCategory === cat
-                      ? 'border-[#26b562] text-white'
-                      : 'border-transparent text-[#8a8f98] hover:text-[#d0d4dc]'
+                      ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {cat}
@@ -395,11 +410,11 @@ export function PropertiesTab({
                     return (
                       <div
                         key={field.key}
-                        className="p-3 rounded-lg bg-[#111214] border border-[#24272d] flex items-center justify-between gap-3"
+                        className="p-3 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] flex items-center justify-between gap-3"
                       >
                         <div>
-                          <div className="text-xs font-semibold text-white">{field.label}</div>
-                          <div className="text-[11px] text-[#767c88] mt-0.5">{field.description}</div>
+                          <div className="text-xs font-semibold text-[var(--text-primary)]">{field.label}</div>
+                          <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{field.description}</div>
                         </div>
                         <SpringToggle
                           checked={checked}
@@ -417,16 +432,16 @@ export function PropertiesTab({
                     return (
                       <div
                         key={field.key}
-                        className="p-3 rounded-lg bg-[#111214] border border-[#24272d]"
+                        className="p-3 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)]"
                       >
-                        <label className="block text-xs font-semibold text-white">{field.label}</label>
-                        <p className="text-[11px] text-[#767c88] mb-2">{field.description}</p>
+                        <label className="block text-xs font-semibold text-[var(--text-primary)]">{field.label}</label>
+                        <p className="text-[11px] text-[var(--text-muted)] mb-2">{field.description}</p>
                         <select
                           value={val}
                           onChange={(e) =>
                             setPropsState((prev) => ({ ...prev, [field.key]: e.target.value }))
                           }
-                          className="input-field w-full px-2.5 py-1.5 rounded-md text-xs"
+                          className="input-field w-full px-2.5 py-1.5 rounded-lg text-xs"
                         >
                           {(field.options || []).map((opt) => (
                             <option key={opt} value={opt}>
@@ -440,10 +455,10 @@ export function PropertiesTab({
                   return (
                     <div
                       key={field.key}
-                      className="p-3 rounded-lg bg-[#111214] border border-[#24272d]"
+                      className="p-3 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)]"
                     >
-                      <label className="block text-xs font-semibold text-white">{field.label}</label>
-                      <p className="text-[11px] text-[#767c88] mb-2">{field.description}</p>
+                      <label className="block text-xs font-semibold text-[var(--text-primary)]">{field.label}</label>
+                      <p className="text-[11px] text-[var(--text-muted)] mb-2">{field.description}</p>
                       <input
                         type={field.type === 'number' ? 'number' : 'text'}
                         min={field.min}
@@ -452,7 +467,7 @@ export function PropertiesTab({
                         onChange={(e) =>
                           setPropsState((prev) => ({ ...prev, [field.key]: e.target.value }))
                         }
-                        className="input-field w-full px-2.5 py-1.5 rounded-md text-xs font-mono"
+                        className="input-field w-full px-2.5 py-1.5 rounded-lg text-xs font-mono"
                       />
                     </div>
                   );

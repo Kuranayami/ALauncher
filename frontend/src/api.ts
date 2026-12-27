@@ -332,9 +332,13 @@ export const api = {
     }
     if (params.limit) sp.set('limit', String(params.limit));
     if (params.offset) sp.set('offset', String(params.offset));
-    return request<{ hits: BrowseHit[]; total_hits: number; offset: number; limit: number }>(
-      `/api/browse/modrinth?${sp.toString()}`
-    );
+    return request<{
+      hits: BrowseHit[];
+      raw_count?: number;
+      total_hits: number;
+      offset: number;
+      limit: number;
+    }>(`/api/browse/modrinth?${sp.toString()}`);
   },
   getModrinthVersions: (projectId: string, loader?: string, mcVersion?: string) => {
     const sp = new URLSearchParams();
@@ -359,9 +363,13 @@ export const api = {
     if (params.mc_version) sp.set('mc_version', params.mc_version);
     if (params.limit) sp.set('limit', String(params.limit));
     if (params.offset) sp.set('offset', String(params.offset));
-    return request<{ hits: BrowseHit[]; total_hits: number; offset: number; limit: number }>(
-      `/api/browse/curseforge?${sp.toString()}`
-    );
+    return request<{
+      hits: BrowseHit[];
+      raw_count?: number;
+      total_hits: number;
+      offset: number;
+      limit: number;
+    }>(`/api/browse/curseforge?${sp.toString()}`);
   },
 
   // Players

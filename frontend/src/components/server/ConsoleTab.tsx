@@ -60,6 +60,8 @@ export function ConsoleTab({
 
   const wsRef = useRef<WebSocket | null>(null);
   const logBoxRef = useRef<HTMLDivElement>(null);
+  const onStatusUpdateRef = useRef(onStatusUpdate);
+  onStatusUpdateRef.current = onStatusUpdate;
 
   const runDiagnostics = useCallback(
     async (silent = false) => {
@@ -141,14 +143,14 @@ export function ConsoleTab({
           const msg = JSON.parse(ev.data);
           if (msg.type === 'snapshot') {
             setLogs(msg.logs || []);
-            if (msg.status) onStatusUpdate(msg.status);
+            if (msg.status) onStatusUpdateRef.current(msg.status);
           } else if (msg.type === 'log' && msg.data) {
             setLogs((prev) => {
               const next = [...prev, msg.data as ConsoleLogEntry];
               return next.length > 1500 ? next.slice(-1500) : next;
             });
           } else if (msg.type === 'status' && msg.data) {
-            onStatusUpdate(msg.data as ServerRuntimeStatus);
+            onStatusUpdateRef.current(msg.data as ServerRuntimeStatus);
           }
         } catch {
           // ignore
@@ -168,7 +170,7 @@ export function ConsoleTab({
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [server.id, onStatusUpdate]);
+  }, [server.id]);
 
   useEffect(() => {
     if (autoScroll && logBoxRef.current) {

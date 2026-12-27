@@ -1,5 +1,5 @@
 import { Image as ImageIcon, Loader2, Sparkles, Trash2, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import type { ServerRecord } from '../../types';
 
@@ -175,6 +175,10 @@ export function MotdIconDesigner({
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setHasIcon(Boolean(server.has_icon));
+  }, [server.id, server.has_icon]);
 
   const insertCode = (code: string) => {
     const el = textareaRef.current;

@@ -2,6 +2,16 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.0.1] — Content Hub Pagination & Properties/Console Stability Fix
+
+### Added
+- **Content Hub "Load More" Pagination**: Load additional pages (`+24` at a time) across **Modpacks**, **Mods**, and **Plugins** on both Modrinth and CurseForge (Grid & List views), with live item counters, deduplication, stale-request cancellation, `raw_count` backend support, and a **Back to top** button.
+
+### Fixed
+- **Properties Tab Scroll Jump & Unsaved Edit Reset**: Background 4-second server polling no longer reloads `server.properties`, jumps the scroll position, or resets unsaved toggles and RAM sliders (`loadedServerIdRef`).
+- **Live Console WebSocket Stability**: Stabilized the status callback reference (`onStatusUpdateRef`) in `ConsoleTab` so live console WebSockets no longer disconnect and reconnect every 4 seconds during background polling.
+- **Theme Accent Consistency**: Replaced hardcoded green sliders, tab underlines, and dark-only cards in `PropertiesTab`, `PlayersTab`, and `BackupsTab` with theme CSS variables across all 5 themes, and synced `MotdIconDesigner` icon state on server switches.
+
 ## [v1.0.0] — Initial Public Release
 
 ### Highlights

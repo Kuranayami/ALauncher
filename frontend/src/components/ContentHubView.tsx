@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion';
 import {
+  ArrowUp,
   Box,
+  ChevronDown,
   Download,
   ExternalLink,
   Filter,
@@ -16,7 +18,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, formatCompactNumber } from '../api';
 import type { BrowseHit, ModrinthVersion, ServerRecord } from '../types';
 import { ModalShell } from './ModalShell';
@@ -350,11 +352,17 @@ export function ContentHubView({
   const [sort, setSort] = useState('downloads');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
+  const PAGE_SIZE = 24;
   const [hits, setHits] = useState<BrowseHit[]>([]);
   const [totalHits, setTotalHits] = useState(0);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [installingId, setInstallingId] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
+  const topAnchorRef = useRef<HTMLDivElement>(null);
 
   // Version Picker modal
   const [versionTarget, setVersionTarget] = useState<BrowseHit | null>(null);
@@ -398,57 +406,102 @@ export function ContentHubView({
       ? targetServer.mc_version
       : filters.mcVersion;
 
-  const runSearch = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (filters.source === 'modrinth') {
-        const res = await api.browseModrinth({
-          q: query,
-          type: filters.contentType,
-          loader: effectiveLoader || undefined,
-          mc_version: effectiveMcVersion || undefined,
-          sort,
-          server_only:
-            (filters.contentType === 'mod' || filters.contentType === 'modpack') &&
-            filters.serverOnly,
-          categories: filters.categories,
-          limit: 24,
-        });
-        setHits(res.hits);
-        setTotalHits(res.total_hits);
+  const fetchPage = useCallback(
+    async (offsetVal: number, append: boolean) => {
+      const seq = ++reqSeqRef.current;
+      if (append) {
+        setLoadingMore(true);
       } else {
-        const res = await api.browseCurseForge({
-          q: query,
-          type: filters.contentType,
-          loader: effectiveLoader || undefined,
-          mc_version: effectiveMcVersion || undefined,
-          limit: 24,
-        });
-        setHits(res.hits);
-        setTotalHits(res.total_hits);
+        setLoading(true);
+        setError(null);
       }
-    } catch (err) {
-      setError((err as Error).message);
-      setHits([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    filters.source,
-    filters.contentType,
-    filters.serverOnly,
-    filters.categories,
-    query,
-    effectiveLoader,
-    effectiveMcVersion,
-    sort,
-  ]);
+      try {
+        const res =
+          filters.source === 'modrinth'
+            ? await api.browseModrinth({
+                q: query,
+                type: filters.contentType,
+                loader: effectiveLoader || undefined,
+                mc_version: effectiveMcVersion || undefined,
+                sort,
+                server_only:
+                  (filters.contentType === 'mod' || filters.contentType === 'modpack') &&
+                  filters.serverOnly,
+                categories: filters.categories,
+                limit: PAGE_SIZE,
+                offset: offsetVal,
+              })
+            : await api.browseCurseForge({
+                q: query,
+                type: filters.contentType,
+                loader: effectiveLoader || undefined,
+                mc_version: effectiveMcVersion || undefined,
+                limit: PAGE_SIZE,
+                offset: offsetVal,
+              });
+
+        // Ignore stale responses if the user switched filters/search mid-flight
+        if (seq !== reqSeqRef.current) return;
+
+        const rawCount = typeof res.raw_count === 'number' ? res.raw_count : res.hits.length;
+        const advancedOffset = offsetVal + PAGE_SIZE;
+        const maxReachable =
+          filters.source === 'curseforge' ? Math.min(res.total_hits, 10000) : res.total_hits;
+
+        setTotalHits(res.total_hits);
+        setNextOffset(advancedOffset);
+        setHasMore(rawCount > 0 && advancedOffset < maxReachable);
+
+        if (append) {
+          setHits((prev) => {
+            const seen = new Set(prev.map((h) => `${h.source}-${h.id}`));
+            const fresh = res.hits.filter((h) => !seen.has(`${h.source}-${h.id}`));
+            return [...prev, ...fresh];
+          });
+        } else {
+          setHits(res.hits);
+        }
+      } catch (err) {
+        if (seq !== reqSeqRef.current) return;
+        if (append) {
+          onNotify((err as Error).message, 'error');
+        } else {
+          setError((err as Error).message);
+          setHits([]);
+          setTotalHits(0);
+          setHasMore(false);
+        }
+      } finally {
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [
+      filters.source,
+      filters.contentType,
+      filters.serverOnly,
+      filters.categories,
+      query,
+      effectiveLoader,
+      effectiveMcVersion,
+      sort,
+      onNotify,
+    ]
+  );
 
   useEffect(() => {
-    const timer = window.setTimeout(runSearch, 220);
+    const timer = window.setTimeout(() => {
+      fetchPage(0, false);
+    }, 220);
     return () => window.clearTimeout(timer);
-  }, [runSearch]);
+  }, [fetchPage]);
+
+  const handleLoadMore = () => {
+    if (loading || loadingMore || !hasMore) return;
+    fetchPage(nextOffset, true);
+  };
 
   const handleInstallAction = async (hit: BrowseHit, versionId?: string) => {
     if (filters.contentType === 'modpack' && hit.source === 'modrinth' && !versionId) {
@@ -532,7 +585,7 @@ export function ContentHubView({
       : 'Mod';
 
   return (
-    <div className="space-y-5">
+    <div ref={topAnchorRef} className="space-y-5">
       {/* Header */}
       <div>
         <h1 className="font-display text-2xl font-bold text-[var(--text-primary)] tracking-tight">
@@ -845,6 +898,54 @@ export function ContentHubView({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Load More Pagination Bar (Modpacks, Mods, and Plugins) */}
+      {!loading && hits.length > 0 && (
+        <div className="pt-2 pb-4 flex flex-col items-center gap-3">
+          <div className="text-xs font-mono text-[var(--text-muted)]">
+            Showing <span className="text-[var(--text-primary)] font-semibold">{hits.length.toLocaleString()}</span> of{' '}
+            <span>{Math.max(totalHits, hits.length).toLocaleString()}</span> {typeTitle.toLowerCase()}s
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            {hasMore ? (
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={handleLoadMore}
+                className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Loading more {typeTitle.toLowerCase()}s...</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="w-4 h-4" />
+                    <span>Load More {typeTitle}s</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <span className="px-3.5 py-1.5 rounded-full text-[11px] font-medium bg-[var(--bg-chip)] text-[var(--text-muted)] border border-[var(--border-subtle)]">
+                All matching {typeTitle.toLowerCase()}s loaded
+              </span>
+            )}
+
+            {hits.length > PAGE_SIZE && (
+              <button
+                type="button"
+                onClick={() => topAnchorRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+                <span>Back to top</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
