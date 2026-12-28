@@ -200,7 +200,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ALauncher API",
-    version="1.1.0",
+    version="1.1.1",
     description="Local Minecraft Server Launcher supporting Vanilla, Fabric, Forge, NeoForge, Paper, custom mods & modpacks.",
     lifespan=lifespan,
 )
@@ -372,7 +372,7 @@ async def api_health() -> dict[str, Any]:
     return {
         "ok": True,
         "app_name": "ALauncher",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "packaged": IS_FROZEN,
         "data_dir": str(DATA_DIR.resolve()),
     }
@@ -385,7 +385,7 @@ async def api_system_info() -> dict[str, Any]:
     reg = load_servers_registry()
     return {
         "app_name": "ALauncher",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "packaged": IS_FROZEN,
         "web_url": "http://127.0.0.1:8765",
         "data_dir": str(DATA_DIR.resolve()),

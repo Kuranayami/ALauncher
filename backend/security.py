@@ -59,7 +59,7 @@ MAX_UPLOAD_MOD_BYTES = 512 * 1024 * 1024  # 512 MB per uploaded mod/modpack
 MAX_UPLOAD_SERVER_ZIP_BYTES = 6 * 1024 * 1024 * 1024  # 6 GB for full server ZIP import
 
 _SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._+-]{1,128}$")
-_MC_USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{1,32}$")
+_MC_USERNAME_RE = re.compile(r"^\.?[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$")
 _LOOPBACK_HOST_RE = re.compile(
     r"^(localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$", re.IGNORECASE
 )
@@ -132,9 +132,9 @@ def validate_url_segment(value: str, label: str = "identifier") -> str:
 
 def validate_mc_username(username: str) -> str:
     clean = username.strip()
-    if not _MC_USERNAME_RE.fullmatch(clean):
+    if not clean or ".." in clean or not _MC_USERNAME_RE.fullmatch(clean):
         raise ValueError(
-            "Invalid Minecraft username. Use 1-32 letters, numbers, or underscores only."
+            "Invalid Minecraft username. Use 1-32 letters, numbers, underscores, hyphens, or a Floodgate leading dot."
         )
     return clean
 

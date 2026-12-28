@@ -48,10 +48,55 @@ G1GC_FLAGS = [
     "-XX:MaxGCPauseMillis=150",
 ]
 
-JOIN_RE = re.compile(r":\s+([A-Za-z0-9_]{3,16})\s+joined the game")
-LEAVE_RE = re.compile(r":\s+([A-Za-z0-9_]{3,16})\s+left the game")
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+MC_COLOR_RE = re.compile(r"§[0-9A-FK-ORa-fk-or]")
+_PLAYER_TOKEN = r"(\.?[A-Za-z0-9_][A-Za-z0-9_.-]{0,31})"
+
+# Matches Vanilla, Fabric, Forge, NeoForge, Paper 1.21+, Paper 26.x ("System chat: ..."), and Geyser/Floodgate (".BedrockName")
+JOIN_RE = re.compile(rf":\s+(?:System chat:\s+)?{_PLAYER_TOKEN}\s+joined the game\b")
+LOGGED_IN_RE = re.compile(rf":\s+{_PLAYER_TOKEN}\[/\S+\]\s+logged in with entity id\b")
+LEAVE_RE = re.compile(rf":\s+(?:System chat:\s+)?{_PLAYER_TOKEN}\s+left the game\b")
+LOST_CONN_RE = re.compile(rf":\s+{_PLAYER_TOKEN}\s+lost connection:")
+LIST_RE = re.compile(r"There are\s+(\d+)\s+of a max of\s+\d+\s+players online:\s*(.*)$", re.IGNORECASE)
 DONE_RE = re.compile(r'Done \([\d.]+s\)! For help, type "help"', re.IGNORECASE)
 STOPPING_RE = re.compile(r"Stopping the server", re.IGNORECASE)
+
+
+def strip_console_formatting(line: str) -> str:
+    """Remove ANSI color escape sequences and Minecraft § formatting codes from server stdout."""
+    cleaned = ANSI_ESCAPE_RE.sub("", line)
+    cleaned = MC_COLOR_RE.sub("", cleaned)
+    return cleaned
+
+
+def parse_player_log_event(clean_line: str) -> tuple[str, Any] | None:
+    """Parse join, leave, or /list responses from cleaned server log lines."""
+    m_join = JOIN_RE.search(clean_line) or LOGGED_IN_RE.search(clean_line)
+    if m_join:
+        return ("join", m_join.group(1))
+
+    m_leave = LEAVE_RE.search(clean_line) or LOST_CONN_RE.search(clean_line)
+    if m_leave:
+        return ("leave", m_leave.group(1))
+
+    m_list = LIST_RE.search(clean_line)
+    if m_list:
+        count = int(m_list.group(1))
+        if count == 0:
+            return ("sync", set())
+        raw_names = m_list.group(2).strip()
+        parsed: set[str] = set()
+        for part in raw_names.split(","):
+            token = part.strip()
+            if not token:
+                continue
+            # Strip optional plugin prefixes/suffixes if present (keep last valid username token)
+            cand = token.split()[-1].strip("[]()<>")
+            if re.fullmatch(r"\.?[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}", cand):
+                parsed.add(cand)
+        return ("sync", parsed)
+
+    return None
 
 
 def classify_log_level(line: str) -> str:
@@ -326,7 +371,8 @@ class ProcessManager:
                 raw = await proc.stdout.readline()
                 if not raw:
                     break
-                line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                raw_line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                line = strip_console_formatting(raw_line)
                 if not line:
                     continue
 
@@ -339,27 +385,34 @@ class ProcessManager:
                     rt.status = "stopping"
                     status_changed = True
 
-                m_join = JOIN_RE.search(line)
-                if m_join:
-                    player_name = m_join.group(1)
-                    rt.online_players.add(player_name)
-                    status_changed = True
-                    self._emit_event(
-                        "player_join",
-                        server_id,
-                        {"player": player_name, "player_count": len(rt.online_players)},
-                    )
-                else:
-                    m_leave = LEAVE_RE.search(line)
-                    if m_leave:
-                        player_name = m_leave.group(1)
-                        rt.online_players.discard(player_name)
-                        status_changed = True
-                        self._emit_event(
-                            "player_leave",
-                            server_id,
-                            {"player": player_name, "player_count": len(rt.online_players)},
-                        )
+                ev = parse_player_log_event(line)
+                if ev:
+                    kind, payload = ev
+                    if kind == "join":
+                        player_name = str(payload)
+                        if player_name not in rt.online_players:
+                            rt.online_players.add(player_name)
+                            status_changed = True
+                            self._emit_event(
+                                "player_join",
+                                server_id,
+                                {"player": player_name, "player_count": len(rt.online_players)},
+                            )
+                    elif kind == "leave":
+                        player_name = str(payload)
+                        if player_name in rt.online_players:
+                            rt.online_players.discard(player_name)
+                            status_changed = True
+                            self._emit_event(
+                                "player_leave",
+                                server_id,
+                                {"player": player_name, "player_count": len(rt.online_players)},
+                            )
+                    elif kind == "sync":
+                        synced = set(payload)
+                        if synced != rt.online_players:
+                            rt.online_players = synced
+                            status_changed = True
 
                 await self._append_log(server_id, line)
                 if status_changed:

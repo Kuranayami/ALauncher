@@ -22,6 +22,7 @@ from backend.file_world_manager import (
     write_server_text_file,
 )
 from backend.main import app
+from backend.process_manager import parse_player_log_event, strip_console_formatting
 from backend.remote_share import (
     REMOTE_SESSION_COOKIE,
     RemoteShareManager,
@@ -177,6 +178,7 @@ class SecurityAndFeatureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_mc_username("Steve\nop evil")
         self.assertEqual(validate_mc_username("Notch_123"), "Notch_123")
+        self.assertEqual(validate_mc_username(".itsurboynelvin"), ".itsurboynelvin")
 
         with self.assertRaises(ValueError):
             validate_ip_address("1.2.3.4\nop evil")
@@ -398,6 +400,41 @@ class SecurityAndFeatureTests(unittest.TestCase):
             ):
                 env2 = clean_subprocess_env()
                 self.assertEqual(env2.get("LD_LIBRARY_PATH"), "/usr/lib/custom")
+
+    def test_player_monitoring_ansi_paper26_and_floodgate(self) -> None:
+        # Exact Paper 26.3 + Floodgate / GeyserMC console lines with ANSI color codes
+        line_bedrock_join = "[19:30:24 INFO]: System chat: \x1b[38;5;11m.itsurboynelvin joined the game\x1b[0m"
+        clean_bj = strip_console_formatting(line_bedrock_join)
+        self.assertNotIn("\x1b", clean_bj)
+        self.assertEqual(parse_player_log_event(clean_bj), ("join", ".itsurboynelvin"))
+
+        line_java_join = "[19:31:08 INFO]: System chat: \x1b[38;5;11mBanea joined the game\x1b[0m"
+        self.assertEqual(
+            parse_player_log_event(strip_console_formatting(line_java_join)),
+            ("join", "Banea"),
+        )
+
+        line_entity = "[19:31:08 INFO]: Banea[/112.204.102.149:53772] logged in with entity id 270 at ([minecraft:overworld]0, 64, 0)"
+        self.assertEqual(parse_player_log_event(line_entity), ("join", "Banea"))
+
+        line_entity_ipv6 = "[19:30:24 INFO]: .itsurboynelvin[/[2001:4451:8784:6e00:e854:7fff:fed2:b990]:0] logged in with entity id 12 at ([minecraft:overworld]511.5, 81.0, 1870.5)"
+        self.assertEqual(parse_player_log_event(line_entity_ipv6), ("join", ".itsurboynelvin"))
+
+        line_lost = "[19:31:20 INFO]: .itsurboynelvin lost connection: Disconnected"
+        self.assertEqual(parse_player_log_event(line_lost), ("leave", ".itsurboynelvin"))
+
+        line_left = "[19:31:20 INFO]: System chat: \x1b[38;5;11m.itsurboynelvin left the game\x1b[0m"
+        self.assertEqual(
+            parse_player_log_event(strip_console_formatting(line_left)),
+            ("leave", ".itsurboynelvin"),
+        )
+
+        # /list sync parsing (online players & empty)
+        line_list = "[19:32:00 INFO]: There are 2 of a max of 10 players online: .itsurboynelvin, Banea"
+        self.assertEqual(parse_player_log_event(line_list), ("sync", {".itsurboynelvin", "Banea"}))
+
+        line_empty = "[19:33:00 INFO]: There are 0 of a max of 10 players online:"
+        self.assertEqual(parse_player_log_event(line_empty), ("sync", set()))
 
 
 if __name__ == "__main__":

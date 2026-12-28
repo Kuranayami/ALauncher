@@ -7,6 +7,14 @@ echo ============================================================
 echo   Building ALauncher.exe for Windows 11
 echo ============================================================
 
+tasklist /FI "IMAGENAME eq ALauncher.exe" 2>NUL | find /I /N "ALauncher.exe" >NUL
+if "%ERRORLEVEL%"=="0" (
+    echo [ERROR] ALauncher.exe is currently running!
+    echo         Close ALauncher.exe first so dist\ALauncher.exe can be overwritten.
+    pause
+    exit /b 1
+)
+
 where python >nul 2>&1
 if errorlevel 1 (
     echo [ERROR] Python 3.10+ is required on PATH.

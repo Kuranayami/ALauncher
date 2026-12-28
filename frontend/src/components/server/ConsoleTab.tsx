@@ -34,7 +34,25 @@ interface ConsoleTabProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const QUICK_COMMANDS = ['list', 'save-all', 'time set day', 'weather clear', 'help'];
+const QUICK_COMMANDS = [
+  'list',
+  'save-all',
+  'time set day',
+  'time set night',
+  'weather clear',
+  'gamerule keepInventory true',
+  'gamemode creative @a',
+  'gamemode survival @a',
+];
+
+const COMMAND_TEMPLATES = [
+  { label: '/gamemode creative …', fill: 'gamemode creative ' },
+  { label: '/gamemode survival …', fill: 'gamemode survival ' },
+  { label: '/tp …', fill: 'tp ' },
+  { label: '/kill …', fill: 'kill ' },
+  { label: '/give …', fill: 'give ' },
+  { label: '/op …', fill: 'op ' },
+];
 
 export function ConsoleTab({
   server,
@@ -53,6 +71,7 @@ export function ConsoleTab({
   const [histIdx, setHistIdx] = useState(-1);
   const [filterText, setFilterText] = useState('');
   const [autoScroll, setAutoScroll] = useState(true);
+  const cmdInputRef = useRef<HTMLInputElement>(null);
   const [diag, setDiag] = useState<DiagnosticsResult | null>(null);
   const [diagOpen, setDiagOpen] = useState(false);
   const [diagLoading, setDiagLoading] = useState(false);
@@ -454,21 +473,40 @@ export function ConsoleTab({
         )}
       </div>
 
-      {/* Quick Commands */}
-      <div className="px-4 py-2 border-t border-white/[0.06] bg-[#10131b] flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] text-[#6c7589] mr-1">Quick:</span>
-        {QUICK_COMMANDS.map((cmd) => (
-          <motion.button
-            key={cmd}
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            disabled={!isLive}
-            onClick={() => sendCmd(cmd)}
-            className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#22c55e]/15 hover:text-[#86efac] border border-white/[0.08] text-[11px] font-mono text-[#b8c0ce] disabled:opacity-40 transition cursor-pointer"
-          >
-            /{cmd}
-          </motion.button>
-        ))}
+      {/* Quick Commands & Templates */}
+      <div className="px-4 py-2 border-t border-white/[0.06] bg-[#10131b] space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-[#6c7589] mr-1">Run:</span>
+          {QUICK_COMMANDS.map((cmd) => (
+            <motion.button
+              key={cmd}
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              disabled={!isLive}
+              onClick={() => sendCmd(cmd)}
+              className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-[#22c55e]/15 hover:text-[#86efac] border border-white/[0.08] text-[11px] font-mono text-[#b8c0ce] disabled:opacity-40 transition cursor-pointer"
+            >
+              /{cmd}
+            </motion.button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-[#6c7589] mr-1">Fill:</span>
+          {COMMAND_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.label}
+              type="button"
+              disabled={!isLive}
+              onClick={() => {
+                setCommand(tpl.fill);
+                cmdInputRef.current?.focus();
+              }}
+              className="px-2 py-0.5 rounded-md bg-white/[0.03] hover:bg-[rgba(var(--accent-rgb),0.18)] hover:text-[var(--accent-light)] border border-white/[0.07] text-[10px] font-mono text-[#98a2b3] disabled:opacity-40 transition cursor-pointer"
+            >
+              {tpl.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Stdin Input */}
@@ -481,6 +519,7 @@ export function ConsoleTab({
       >
         <span className="font-mono text-[#34d399] font-bold text-sm">&gt;</span>
         <input
+          ref={cmdInputRef}
           type="text"
           value={command}
           onChange={(e) => setCommand(e.target.value)}

@@ -2,6 +2,18 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.1.1] — Paper 26.x / Bedrock Player Monitoring Fix & Built-In Commands
+
+### Added
+- **Built-In Server & Player Commands** in **Players** & **Console** tabs:
+  - Per-player 1-click **Creative / Survival / Spectator / Adventure**, **Heal**, inline **TP** (to another online player or `x y z`), inline **Give** (preset items + count), **Kill**, **OP**, **Kick**, and **Ban**, plus a **Bedrock** badge for Floodgate players and a **`Sync (/list)`** button.
+  - Full **Built-In Server & Player Commands** panel supporting `@a`, `@p`, any online player, or custom username (Gamemodes, **Heal & Feed**, **Speed + Night Vision**, **Clear Inv**, **Kill**, **TP**, **Give Item**, and **World controls**: Day/Night, Weather, Difficulty, Keep Inventory ON/OFF, Save All).
+  - Expanded **Live Console** quick bar with **`Run:`** 1-click commands and **`Fill:`** command templates (`/gamemode creative …`, `/tp …`, `/kill …`, `/give …`, `/op …`).
+
+### Fixed
+- **Player Monitoring on Paper 26.x & GeyserMC / Floodgate**: Stripped ANSI escape codes (`\x1b[...]`) and Minecraft `§` codes from server stdout, added support for Paper 26.x `System chat:` join/leave lines, Floodgate `.BedrockName` usernames, IPv4 + bracketed IPv6 entity logins, and live `/list` player sync.
+- **UTF-8 BOM Resilience**: Read `config.json` and `servers.json` with `utf-8-sig` so Windows BOM files never load empty.
+
 ## [v1.1.0] — Remote Co-Admin (Cloudflare Quick Tunnel) & Linux Fixes
 
 ### Added
