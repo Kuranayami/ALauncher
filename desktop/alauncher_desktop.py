@@ -402,9 +402,46 @@ class DesktopBridge:
             except Exception:
                 return False
 
+    def _run_on_gtk_thread(self, fn: Any) -> bool:
+        if platform.system() != "Linux":
+            return False
+        try:
+            from gi.repository import GLib
+
+            GLib.idle_add(lambda: (fn(), False)[1])
+            return True
+        except Exception:
+            try:
+                fn()
+                return True
+            except Exception:
+                return False
+
+    def _get_gtk_window(self) -> Any:
+        if platform.system() != "Linux" or self._window is None:
+            return None
+        return getattr(self._window, "native", None)
+
+    def _get_gtk_pointer_root(self, gtk_win: Any) -> tuple[int, int] | None:
+        try:
+            from gi.repository import Gdk
+
+            display = gtk_win.get_display() if gtk_win else Gdk.Display.get_default()
+            if display is None:
+                return None
+            seat = display.get_default_seat()
+            pointer = seat.get_pointer() if seat else None
+            if pointer is None:
+                return None
+            _screen, rx, ry = pointer.get_position()
+            return (int(rx), int(ry))
+        except Exception:
+            return None
+
     def get_mode(self) -> dict[str, Any]:
         return {
             "desktop": True,
+            "platform": platform.system().lower(),
             "web_url": self._base_url,
             "shared_with_website": not self._owns_backend,
             "owns_backend": self._owns_backend,
@@ -417,10 +454,11 @@ class DesktopBridge:
 
     def set_titlebar_theme(self, mode: str) -> bool:
         self._mode = "light" if mode == "light" else "dark"
-        hwnd = self.refresh_hwnd()
-        if hwnd:
-            _apply_win11_frameless_style(hwnd, self._mode, maximized=self._is_maximized)
-            return True
+        if platform.system() == "Windows":
+            hwnd = self.refresh_hwnd()
+            if hwnd:
+                _apply_win11_frameless_style(hwnd, self._mode, maximized=self._is_maximized)
+                return True
         return False
 
     def minimize_window(self) -> bool:
@@ -436,9 +474,39 @@ class DesktopBridge:
         return self._is_maximized
 
     def toggle_maximize(self) -> bool:
-        """Toggle between normal bounds and the monitor's usable WorkingArea (never covers the taskbar)."""
+        """Toggle between normal bounds and maximized (respecting Windows taskbar & Linux Xfce panels)."""
+        if self._window is None:
+            return self._is_maximized
+
+        if platform.system() == "Linux":
+            if not self._is_maximized:
+                try:
+                    self._window.maximize()
+                    self._is_maximized = True
+                except Exception:
+                    pass
+            else:
+                try:
+                    self._window.restore()
+                    self._is_maximized = False
+                except Exception:
+                    pass
+            return self._is_maximized
+
         hwnd = self.refresh_hwnd()
-        if not hwnd or self._window is None:
+        if not hwnd:
+            if not self._is_maximized:
+                try:
+                    self._window.maximize()
+                    self._is_maximized = True
+                except Exception:
+                    pass
+            else:
+                try:
+                    self._window.restore()
+                    self._is_maximized = False
+                except Exception:
+                    pass
             return self._is_maximized
 
         if not self._is_maximized:
@@ -472,7 +540,31 @@ class DesktopBridge:
         return self._is_maximized
 
     def start_drag(self, rel_x: float = 0.5) -> bool:
-        """Initiate smooth native Win32 caption dragging; restores first if maximized."""
+        """Initiate smooth native caption dragging on Windows (Win32) and Linux (GTK3 / Xfwm4)."""
+        if platform.system() == "Linux":
+            gtk_win = self._get_gtk_window()
+            if gtk_win is None:
+                return False
+            was_maximized = self._is_maximized
+
+            def _gtk_drag() -> None:
+                try:
+                    from gi.repository import Gdk
+
+                    if self._is_maximized:
+                        gtk_win.unmaximize()
+                        self._is_maximized = False
+                    pos = self._get_gtk_pointer_root(gtk_win)
+                    if pos is None:
+                        return
+                    rx, ry = pos
+                    gtk_win.begin_move_drag(1, rx, ry, Gdk.CURRENT_TIME)
+                except Exception:
+                    pass
+
+            self._run_on_gtk_thread(_gtk_drag)
+            return was_maximized
+
         hwnd = self.refresh_hwnd()
         if not hwnd or platform.system() != "Windows":
             return False
@@ -504,8 +596,39 @@ class DesktopBridge:
         return was_maximized
 
     def begin_resize(self, edge: str) -> bool:
-        """Start edge/corner resizing on the frameless window using exact physical screen coordinates."""
-        if self._is_maximized or platform.system() != "Windows":
+        """Start edge/corner resizing on Windows (physical coords) or Linux (native GTK3)."""
+        if self._is_maximized:
+            return False
+
+        if platform.system() == "Linux":
+            gtk_win = self._get_gtk_window()
+            if gtk_win is None:
+                return False
+
+            def _gtk_resize() -> None:
+                try:
+                    from gi.repository import Gdk
+
+                    edge_map = {
+                        "n": Gdk.WindowEdge.NORTH,
+                        "s": Gdk.WindowEdge.SOUTH,
+                        "w": Gdk.WindowEdge.WEST,
+                        "e": Gdk.WindowEdge.EAST,
+                        "nw": Gdk.WindowEdge.NORTH_WEST,
+                        "ne": Gdk.WindowEdge.NORTH_EAST,
+                        "sw": Gdk.WindowEdge.SOUTH_WEST,
+                        "se": Gdk.WindowEdge.SOUTH_EAST,
+                    }
+                    gdk_edge = edge_map.get(edge)
+                    pos = self._get_gtk_pointer_root(gtk_win)
+                    if gdk_edge is not None and pos is not None:
+                        gtk_win.begin_resize_drag(gdk_edge, 1, pos[0], pos[1], Gdk.CURRENT_TIME)
+                except Exception:
+                    pass
+
+            return self._run_on_gtk_thread(_gtk_resize)
+
+        if platform.system() != "Windows":
             return False
         hwnd = self.refresh_hwnd()
         if not hwnd:
@@ -573,13 +696,14 @@ class DesktopBridge:
 def _resolve_icon_path() -> Path:
     from backend.config import BUNDLE_DIR
 
+    icon_name = "ALauncher.ico" if platform.system() == "Windows" else "icon.png"
     for candidate in (
-        BUNDLE_DIR / "desktop" / "ALauncher.ico",
-        Path(__file__).resolve().parent / "ALauncher.ico",
+        BUNDLE_DIR / "desktop" / icon_name,
+        Path(__file__).resolve().parent / icon_name,
     ):
         if candidate.exists():
             return candidate
-    return Path(__file__).resolve().parent / "ALauncher.ico"
+    return Path(__file__).resolve().parent / icon_name
 
 
 def _run_smoke_test(host: str, port: int) -> int:
@@ -607,7 +731,7 @@ def _run_smoke_test(host: str, port: int) -> int:
 
 def main() -> int:
     _ensure_safe_stdio()
-    parser = argparse.ArgumentParser(description="ALauncher Windows Desktop Application")
+    parser = argparse.ArgumentParser(description="ALauncher Desktop Application (Windows & Linux)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Local port (default: 8765)")
     parser.add_argument("--data-dir", default="", help="Override ALauncher data directory")
@@ -690,10 +814,11 @@ def main() -> int:
     bridge.attach_window(window)
 
     def _on_shown() -> None:
-        hwnd = bridge.refresh_hwnd()
-        if hwnd:
-            _apply_win11_frameless_style(hwnd, initial_mode, maximized=False)
-            _apply_win32_window_icon(hwnd, ico_path)
+        if platform.system() == "Windows":
+            hwnd = bridge.refresh_hwnd()
+            if hwnd:
+                _apply_win11_frameless_style(hwnd, initial_mode, maximized=False)
+                _apply_win32_window_icon(hwnd, ico_path)
 
     window.events.shown += _on_shown
 
@@ -701,7 +826,8 @@ def main() -> int:
     cache_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        gui_backend = "edgechromium" if platform.system() == "Windows" else None
+        sys_name = platform.system()
+        gui_backend = "edgechromium" if sys_name == "Windows" else ("gtk" if sys_name == "Linux" else None)
         webview.start(
             gui=gui_backend,
             debug=False,

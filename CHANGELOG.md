@@ -2,6 +2,14 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.0.2] — Native Linux (Xfce / GTK / WebKit2) Desktop App
+
+### Added
+- **Downloadable Linux x64 Desktop App (`ALauncher-Linux-x64.tar.gz`)**: Standalone native Linux binary powered by `pywebview` + GTK 3 / WebKit2GTK with frameless custom title bar, native GTK/Xfwm4 window dragging, edge resizing, and maximize/restore support tailored for **Xfce** (and GNOME/KDE/Cinnamon).
+- **Xfce Applications Menu Shortcut (`install-desktop-shortcut.sh`)**: 1-command installer that adds **ALauncher** with its icon to your Linux Applications menu (`~/.local/share/applications/alauncher.desktop`).
+- **Automated Linux GitHub Actions Release Build (`build-linux.yml`)**: Compiles, smoke-tests, and attaches `ALauncher-Linux-x64.tar.gz` alongside `ALauncher.exe` on every release.
+- **Local Linux Builder (`build-linux.sh`) & LF Line Endings (`.gitattributes`)**: Prevents CRLF script issues on Linux checkouts.
+
 ## [v1.0.1] — Content Hub Pagination & Properties/Console Stability Fix
 
 ### Added

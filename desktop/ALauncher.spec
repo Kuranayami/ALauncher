@@ -1,15 +1,34 @@
 # -*- mode: python ; coding: utf-8 -*-
+import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
+IS_WINDOWS = sys.platform == "win32"
+IS_LINUX = sys.platform.startswith("linux")
 
-# Collect pywebview + pythonnet runtime data/DLLs cleanly
+# Collect pywebview runtime data/DLLs cleanly
 wv_datas, wv_binaries, wv_hidden = collect_all("webview")
+
+linux_hidden = (
+    [
+        "webview.platforms.gtk",
+        "gi",
+        "gi.repository.Gtk",
+        "gi.repository.Gdk",
+        "gi.repository.GLib",
+        "gi.repository.Gio",
+        "gi.repository.WebKit2",
+        "gi.repository.Soup",
+    ]
+    if IS_LINUX
+    else []
+)
 
 hiddenimports = list(
     set(
         wv_hidden
+        + linux_hidden
         + collect_submodules("backend")
         + collect_submodules("uvicorn")
         + [
@@ -49,6 +68,7 @@ hiddenimports = list(
 datas = list(wv_datas) + [
     (str(ROOT / "frontend" / "dist"), "frontend/dist"),
     (str(ROOT / "desktop" / "ALauncher.ico"), "desktop"),
+    (str(ROOT / "desktop" / "icon.png"), "desktop"),
 ]
 
 a = Analysis(
@@ -86,5 +106,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(ROOT / "desktop" / "ALauncher.ico"),
+    icon=str(ROOT / "desktop" / "ALauncher.ico") if IS_WINDOWS else None,
 )

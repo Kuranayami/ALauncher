@@ -8,7 +8,7 @@
 <p><strong>Host the Minecraft server itself. Leave the setup, mod filtering, and tunnels to ALauncher.</strong></p>
 
 <p>
-  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.0.1-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.0.1" /></a>
+  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.0.2-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.0.2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-7c5cff?style=for-the-badge" alt="Cross-platform" />
   <img src="https://img.shields.io/badge/MODE-DESKTOP%20EXE%20%2B%20WEB%20UI-3b5bfd?style=for-the-badge" alt="Desktop EXE and Web UI" />
@@ -18,6 +18,7 @@
 <p>
   <a href="https://github.com/Kuranayami/ALauncher/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kuranayami/ALauncher/ci.yml?style=for-the-badge&label=CI" alt="CI Status" /></a>
   <a href="https://github.com/Kuranayami/ALauncher/actions/workflows/build-windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kuranayami/ALauncher/build-windows.yml?style=for-the-badge&label=WIN11%20EXE" alt="Windows Build Status" /></a>
+  <a href="https://github.com/Kuranayami/ALauncher/actions/workflows/build-linux.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kuranayami/ALauncher/build-linux.yml?style=for-the-badge&label=LINUX%20X64" alt="Linux Build Status" /></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRS-WELCOME-22c55e?style=for-the-badge" alt="PRs Welcome" /></a>
 </p>
 
@@ -78,6 +79,7 @@
 
 ## What's New
 
+- **[v1.0.2: Native Linux (Xfce / GTK / WebKit2) Desktop App (`ALauncher-Linux-x64.tar.gz`)](CHANGELOG.md)**
 - **[v1.0.1: Content Hub Load More (Modpacks, Mods & Plugins) + Properties & Console Stability Fixes](CHANGELOG.md)**
 - **[v1.0.0: Frameless Windows 11 Desktop App, Bedrock Crossplay, Built-in playit.gg & 5-Layer Modpack Filter](CHANGELOG.md)**
 
@@ -134,7 +136,23 @@ Pick whichever way you prefer—**both share the exact same design, features, an
 
 > Want to run `ALauncher.exe` silently in website-only mode? Launch `ALauncher.exe --web`.
 
-### Option B: Local Website (Windows / macOS / Linux)
+### Option B: Linux Desktop App (`ALauncher-Linux-x64.tar.gz` — Xfce / GNOME / KDE)
+1. Download **`ALauncher-Linux-x64.tar.gz`** from the [latest GitHub Release](https://github.com/Kuranayami/ALauncher/releases) *(or build locally via `./build-linux.sh`)*.
+2. Install GTK 3 & WebKit2GTK runtime libraries (one time):
+   ```bash
+   # Ubuntu / Debian / Xubuntu / Linux Mint
+   sudo apt update && sudo apt install -y libgtk-3-0 libwebkit2gtk-4.1-0 gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+   ```
+   *(Arch/Manjaro: `sudo pacman -S gtk3 webkit2gtk-4.1` · Fedora: `sudo dnf install gtk3 webkit2gtk4.1`)*
+3. Extract and launch (or add to your Xfce Applications menu!):
+   ```bash
+   tar -xzf ALauncher-Linux-x64.tar.gz
+   cd ALauncher-Linux-x64
+   ./install-desktop-shortcut.sh   # optional: adds ALauncher to Xfce menu
+   ./ALauncher
+   ```
+
+### Option C: Local Website (Windows / macOS / Linux)
 
 **Prerequisites:** [Python 3.10+](https://www.python.org/downloads/) and [Node.js 18+](https://nodejs.org/) *(Node.js is only needed once to build the web UI; Java is optional since ALauncher installs portable Temurin JREs in 1 click)*.
 
@@ -192,6 +210,7 @@ ALauncher/
 ├── tests/                    # Automated security & modpack client-mod filter unit tests
 ├── start-alauncher.bat       # Windows 1-click silent launcher (windowless pythonw.exe)
 ├── start-alauncher.sh        # macOS / Linux launcher
+├── build-linux.sh            # Linux x64 desktop binary builder
 └── build-windows-exe.bat     # 1-click Windows 11 ALauncher.exe builder
 ```
 
