@@ -183,6 +183,22 @@ class RemoteAuthRequest(BaseModel):
     token: str = Field(..., min_length=1, max_length=512)
 
 
+class ClientPackExportRequest(BaseModel):
+    client_loader: Literal["fabric", "neoforge", "forge"] | None = None
+    include_custom_overrides: bool = False
+
+
+class ResourcePackInspectRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=2048)
+
+
+class ResourcePackConfigRequest(BaseModel):
+    url: str = Field("", max_length=2048)
+    sha1: str = Field("", max_length=64)
+    require_resource_pack: bool = False
+    prompt: str = Field("", max_length=500)
+
+
 class TaskSnapshot(BaseModel):
     id: str
     title: str

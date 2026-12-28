@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ScanSearch,
   Search,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -18,6 +19,7 @@ import { api, formatBytes } from '../../api';
 import type { ModItem, ModUpdateEntry, ServerRecord } from '../../types';
 import { LoaderBadge, ModSideBadge, SpringToggle } from '../badges';
 import { ConfirmModal } from '../ConfirmModal';
+import { FriendClientPackModal } from './FriendClientPackModal';
 
 interface ModsTabProps {
   server: ServerRecord;
@@ -48,6 +50,7 @@ export function ModsTab({ server, onBrowseForServer, onTasksStarted, onNotify }:
   const [sideFilter, setSideFilter] = useState<SideFilter>('all');
   const [pendingDelete, setPendingDelete] = useState<ModItem | null>(null);
   const [confirmDeleteClientAll, setConfirmDeleteClientAll] = useState(false);
+  const [clientPackOpen, setClientPackOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadMods = useCallback(async () => {
@@ -355,7 +358,17 @@ export function ModsTab({ server, onBrowseForServer, onTasksStarted, onNotify }:
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={mods.length === 0}
+              onClick={() => setClientPackOpen(true)}
+              title="Generate a 1-click .mrpack client modpack & mod list to send to friends"
+              className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5 accent-text" />
+              <span>Friend Client Pack</span>
+            </button>
             <button
               type="button"
               disabled={uploading}
@@ -612,6 +625,13 @@ export function ModsTab({ server, onBrowseForServer, onTasksStarted, onNotify }:
         tone="danger"
         onConfirm={() => handleBulkClientAction('delete')}
         onCancel={() => setConfirmDeleteClientAll(false)}
+      />
+
+      <FriendClientPackModal
+        open={clientPackOpen}
+        server={server}
+        onClose={() => setClientPackOpen(false)}
+        onNotify={onNotify}
       />
     </div>
   );

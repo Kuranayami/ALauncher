@@ -1,20 +1,29 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
+import re
 import shutil
 import struct
+import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlparse
 
-from .config import safe_resolve_child
+import httpx
+
+from .config import USER_AGENT, safe_resolve_child
 from .security import (
     MAX_ARCHIVE_FILES,
     MAX_SERVER_ZIP_UNCOMPRESSED_BYTES,
+    _is_private_or_local_ip,
     safe_extract_zip_member,
+    sanitize_single_line,
 )
-from .server_properties import read_server_properties
+from .server_properties import read_server_properties, write_server_properties
 
 EDITABLE_EXTENSIONS: frozenset[str] = frozenset(
     {
@@ -38,6 +47,8 @@ EDITABLE_EXTENSIONS: frozenset[str] = frozenset(
 )
 MAX_TEXT_EDIT_BYTES = 1_500_000  # 1.5 MB text edit ceiling
 MAX_ICON_BYTES = 512 * 1024  # 512 KB max for 64x64 server-icon.png
+MAX_RESOURCE_PACK_BYTES = 250 * 1024 * 1024  # 250 MB Minecraft resource pack limit
+_SHA1_HEX_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 PROTECTED_DELETE_NAMES = frozenset(
     {
@@ -378,3 +389,150 @@ def delete_datapack(server_dir: Path, filename: str) -> None:
         shutil.rmtree(target)
     else:
         target.unlink()
+
+
+# ---------------------------------------------------------------------------
+# Server Resource Pack Auto-Prompt Manager (server.properties + SHA-1)
+# ---------------------------------------------------------------------------
+
+def validate_resource_pack_url(raw_url: str) -> str:
+    """Allow public HTTPS resource pack URLs while blocking private/loopback SSRF targets."""
+    clean = sanitize_single_line(raw_url, max_len=2048)
+    if not clean:
+        return ""
+    parsed = urlparse(clean)
+    if parsed.scheme != "https":
+        raise ValueError("Resource pack URL must start with https://")
+    host = (parsed.hostname or "").lower()
+    if not host or _is_private_or_local_ip(host):
+        raise ValueError("Resource pack URL cannot point to localhost or a private network address.")
+    return clean
+
+
+def get_resource_pack_config(server_dir: Path) -> dict[str, Any]:
+    props, _ = read_server_properties(server_dir)
+    return {
+        "url": props.get("resource-pack", ""),
+        "sha1": props.get("resource-pack-sha1", ""),
+        "require_resource_pack": props.get("require-resource-pack", "false").lower() == "true",
+        "prompt": props.get("resource-pack-prompt", ""),
+    }
+
+
+def apply_resource_pack_config(
+    server_dir: Path,
+    url: str,
+    sha1: str = "",
+    require_resource_pack: bool = False,
+    prompt: str = "",
+) -> dict[str, Any]:
+    safe_url = validate_resource_pack_url(url) if url.strip() else ""
+    clean_sha1 = sha1.strip().lower()
+    if clean_sha1 and not _SHA1_HEX_RE.fullmatch(clean_sha1):
+        raise ValueError("SHA-1 must be a 40-character hexadecimal string.")
+    clean_prompt = sanitize_single_line(prompt, max_len=500)
+    props, _ = read_server_properties(server_dir)
+    if not safe_url:
+        props["resource-pack"] = ""
+        props["resource-pack-sha1"] = ""
+        props["require-resource-pack"] = "false"
+        props["resource-pack-prompt"] = ""
+    else:
+        props["resource-pack"] = safe_url
+        props["resource-pack-sha1"] = clean_sha1
+        props["require-resource-pack"] = "true" if require_resource_pack else "false"
+        props["resource-pack-prompt"] = clean_prompt
+    write_server_properties(server_dir, props)
+    return get_resource_pack_config(server_dir)
+
+
+async def inspect_and_hash_resource_pack_url(raw_url: str) -> dict[str, Any]:
+    """Download a public HTTPS resource pack .zip safely (<=250 MB), compute SHA-1, and inspect pack.mcmeta."""
+    current_url = validate_resource_pack_url(raw_url)
+    if not current_url:
+        raise ValueError("Paste a direct https:// resource pack .zip URL first.")
+
+    tmp_fd, tmp_name = tempfile.mkstemp(prefix="alauncher_rp_", suffix=".zip")
+    tmp_path = Path(tmp_name)
+    try:
+        import os
+
+        os.close(tmp_fd)
+        sha1_hasher = hashlib.sha1()
+        total_bytes = 0
+
+        async with httpx.AsyncClient(
+            timeout=60.0, follow_redirects=False, headers={"User-Agent": USER_AGENT}
+        ) as client:
+            # Follow up to 5 redirects, validating every hop against SSRF
+            resp = None
+            for _ in range(6):
+                req = client.build_request("GET", current_url)
+                resp = await client.send(req, stream=True)
+                if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
+                    loc = str(resp.headers["location"])
+                    await resp.aclose()
+                    next_url = str(httpx.URL(current_url).join(loc))
+                    current_url = validate_resource_pack_url(next_url)
+                    continue
+                break
+
+            if resp is None:
+                raise ValueError("Could not download resource pack URL.")
+
+            try:
+                if resp.status_code >= 400:
+                    raise ValueError(f"Resource pack URL returned HTTP {resp.status_code}.")
+                with tmp_path.open("wb") as fh:
+                    async for chunk in resp.aiter_bytes(65536):
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_RESOURCE_PACK_BYTES:
+                            raise ValueError(
+                                "Resource pack exceeds Minecraft's 250 MB limit."
+                            )
+                        sha1_hasher.update(chunk)
+                        fh.write(chunk)
+            finally:
+                await resp.aclose()
+
+        def _inspect_zip() -> dict[str, Any]:
+            if not zipfile.is_zipfile(tmp_path):
+                raise ValueError(
+                    "The URL did not return a valid .zip archive. Make sure it is a direct download link."
+                )
+            has_mcmeta = False
+            pack_format: int | None = None
+            description = ""
+            with zipfile.ZipFile(tmp_path, "r") as zf:
+                names = zf.namelist()
+                if "pack.mcmeta" in names:
+                    has_mcmeta = True
+                    try:
+                        meta = json.loads(zf.read("pack.mcmeta").decode("utf-8", errors="replace"))
+                        pack_obj = meta.get("pack") or {}
+                        pf = pack_obj.get("pack_format")
+                        if isinstance(pf, int):
+                            pack_format = pf
+                        desc = pack_obj.get("description")
+                        if isinstance(desc, str):
+                            description = desc[:200]
+                        elif isinstance(desc, dict) and isinstance(desc.get("text"), str):
+                            description = desc["text"][:200]
+                    except Exception:
+                        pass
+            return {
+                "has_pack_mcmeta": has_mcmeta,
+                "pack_format": pack_format,
+                "description": description,
+            }
+
+        zip_meta = await asyncio.to_thread(_inspect_zip)
+        return {
+            "url": raw_url.strip(),
+            "resolved_url": current_url,
+            "sha1": sha1_hasher.hexdigest().lower(),
+            "size_bytes": total_bytes,
+            **zip_meta,
+        }
+    finally:
+        tmp_path.unlink(missing_ok=True)

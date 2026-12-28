@@ -2,6 +2,8 @@ import type {
   BackgroundTask,
   BackupEntry,
   BrowseHit,
+  ClientPackExportResult,
+  ClientPackPreview,
   DiagnosticsResult,
   EngineUpdateInfo,
   GlobalSettings,
@@ -19,6 +21,8 @@ import type {
   PropertiesPayload,
   RemoteShareSession,
   RemoteShareStatus,
+  ResourcePackConfig,
+  ResourcePackInspectResult,
   ServerAutomationConfig,
   ServerExportEntry,
   ServerFileEntry,
@@ -546,6 +550,35 @@ export const api = {
     request<RemoteShareStatus>('/api/remote/safe-mode', {
       method: 'PUT',
       body: JSON.stringify({ safe_mode }),
+    }),
+
+  // Friend Client Pack (.mrpack) & Server Resource Pack Auto-Prompt
+  previewClientPack: (id: string, clientLoader?: 'fabric' | 'neoforge' | 'forge') => {
+    const qs = clientLoader ? `?client_loader=${encodeURIComponent(clientLoader)}` : '';
+    return request<ClientPackPreview>(`/api/servers/${id}/client-pack/preview${qs}`);
+  },
+  exportClientPack: (
+    id: string,
+    payload: {
+      client_loader?: 'fabric' | 'neoforge' | 'forge';
+      include_custom_overrides?: boolean;
+    }
+  ) =>
+    request<ClientPackExportResult>(`/api/servers/${id}/client-pack/export`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getResourcePack: (id: string) =>
+    request<ResourcePackConfig>(`/api/servers/${id}/resource-pack`),
+  inspectResourcePack: (id: string, url: string) =>
+    request<ResourcePackInspectResult>(`/api/servers/${id}/resource-pack/inspect`, {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
+  saveResourcePack: (id: string, payload: ResourcePackConfig) =>
+    request<ResourcePackConfig>(`/api/servers/${id}/resource-pack`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }),
 };
 

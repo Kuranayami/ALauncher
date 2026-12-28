@@ -8,7 +8,7 @@
 <p><strong>Host the Minecraft server itself. Leave the setup, mod filtering, and tunnels to ALauncher.</strong></p>
 
 <p>
-  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.1.1-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.1.1" /></a>
+  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.1.2-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.1.2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-7c5cff?style=for-the-badge" alt="Cross-platform" />
   <img src="https://img.shields.io/badge/MODE-DESKTOP%20EXE%20%2B%20WEB%20UI-3b5bfd?style=for-the-badge" alt="Desktop EXE and Web UI" />
@@ -80,6 +80,7 @@
 
 ## What's New
 
+- **[v1.1.2: 1-Click Friend Client Pack (`.mrpack`) Export & Server Resource Pack Auto-Prompt (SHA-1)](CHANGELOG.md)**
 - **[v1.1.1: Paper 26.x / Bedrock Player Monitoring Fix & Built-In Server/Player Commands (Creative, Kill, TP, Give, World)](CHANGELOG.md)**
 - **[v1.1.0: Remote Co-Admin (Cloudflare Quick Tunnel), Linux GTK/WebKit2 Fixes, Custom Dropdowns & `+ Datapacks` Button](CHANGELOG.md)**
 - **[v1.0.2: Native Linux (Xfce / GTK / WebKit2) Desktop App (`ALauncher-Linux-x64.tar.gz`)](CHANGELOG.md)**

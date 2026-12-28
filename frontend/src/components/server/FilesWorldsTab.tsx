@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  CheckCircle2,
   Compass,
   FileArchive,
   FileCode2,
@@ -7,16 +8,24 @@ import {
   Globe2,
   Loader2,
   Package,
+  Palette,
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, formatBytes } from '../../api';
-import type { ServerFileEntry, ServerRecord, WorldsAndDatapacksState } from '../../types';
+import type {
+  ResourcePackInspectResult,
+  ServerFileEntry,
+  ServerRecord,
+  WorldsAndDatapacksState,
+} from '../../types';
 import { ConfirmModal } from '../ConfirmModal';
+import { SpringToggle } from '../badges';
 
 interface FilesWorldsTabProps {
   server: ServerRecord;
@@ -67,6 +76,15 @@ export function FilesWorldsTab({
   const [pendingResetDim, setPendingResetDim] = useState<'overworld' | 'nether' | 'end' | null>(null);
   const [pendingDeleteDp, setPendingDeleteDp] = useState<string | null>(null);
 
+  // Server Resource Pack Auto-Prompt State
+  const [rpUrl, setRpUrl] = useState('');
+  const [rpSha1, setRpSha1] = useState('');
+  const [rpRequired, setRpRequired] = useState(false);
+  const [rpPrompt, setRpPrompt] = useState('');
+  const [rpInspecting, setRpInspecting] = useState(false);
+  const [rpSaving, setRpSaving] = useState(false);
+  const [rpInspectInfo, setRpInspectInfo] = useState<ResourcePackInspectResult | null>(null);
+
   const worldInputRef = useRef<HTMLInputElement>(null);
   const dpInputRef = useRef<HTMLInputElement>(null);
   const datapacksCardRef = useRef<HTMLDivElement>(null);
@@ -98,14 +116,76 @@ export function FilesWorldsTab({
   const loadWorlds = useCallback(async () => {
     setLoadingWorlds(true);
     try {
-      const data = await api.getWorlds(server.id);
+      const [data, rp] = await Promise.all([
+        api.getWorlds(server.id),
+        api.getResourcePack(server.id).catch(() => null),
+      ]);
       setWorlds(data);
+      if (rp) {
+        setRpUrl(rp.url || '');
+        setRpSha1(rp.sha1 || '');
+        setRpRequired(Boolean(rp.require_resource_pack));
+        setRpPrompt(rp.prompt || '');
+      }
     } catch (err) {
       onNotify((err as Error).message, 'error');
     } finally {
       setLoadingWorlds(false);
     }
   }, [server.id, onNotify]);
+
+  const handleInspectResourcePack = async () => {
+    if (!rpUrl.trim()) return;
+    setRpInspecting(true);
+    setRpInspectInfo(null);
+    try {
+      const info = await api.inspectResourcePack(server.id, rpUrl.trim());
+      setRpSha1(info.sha1);
+      setRpInspectInfo(info);
+      onNotify(
+        info.has_pack_mcmeta
+          ? `Verified resource pack (${formatBytes(info.size_bytes)}) & computed SHA-1!`
+          : `Computed SHA-1 (${formatBytes(info.size_bytes)}), but pack.mcmeta was not at ZIP root.`,
+        info.has_pack_mcmeta ? 'success' : 'error'
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setRpInspecting(false);
+    }
+  };
+
+  const handleSaveResourcePack = async (clear = false) => {
+    setRpSaving(true);
+    try {
+      const saved = await api.saveResourcePack(
+        server.id,
+        clear
+          ? { url: '', sha1: '', require_resource_pack: false, prompt: '' }
+          : {
+              url: rpUrl.trim(),
+              sha1: rpSha1.trim(),
+              require_resource_pack: rpRequired,
+              prompt: rpPrompt.trim(),
+            }
+      );
+      setRpUrl(saved.url);
+      setRpSha1(saved.sha1);
+      setRpRequired(saved.require_resource_pack);
+      setRpPrompt(saved.prompt);
+      if (clear) setRpInspectInfo(null);
+      onNotify(
+        clear
+          ? 'Cleared server resource pack from server.properties'
+          : 'Saved Server Resource Pack! Restart server to auto-prompt players on join.',
+        'success'
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setRpSaving(false);
+    }
+  };
 
   const handleOpenFile = useCallback(
     async (filePath: string) => {
@@ -636,6 +716,138 @@ export function FilesWorldsTab({
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Server Resource Pack Auto-Prompt (Auto-downloads to players on join!) */}
+          <div className="surface rounded-2xl p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+                  <Palette className="w-4 h-4 accent-text" />
+                  Server Resource Pack (Auto-Download on Join)
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  Minecraft automatically prompts &amp; downloads custom textures, sounds, and models for every player when they join.
+                </p>
+              </div>
+              {rpUrl.trim() && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Configured
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+                  Direct HTTPS Resource Pack <code className="font-mono">.zip</code> URL
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={rpUrl}
+                    onChange={(e) => setRpUrl(e.target.value)}
+                    placeholder="https://cdn.modrinth.com/data/.../my-pack.zip"
+                    className="input-field flex-1 px-3 py-2 rounded-xl text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    disabled={rpInspecting || !rpUrl.trim()}
+                    onClick={handleInspectResourcePack}
+                    className="btn-secondary inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 cursor-pointer"
+                  >
+                    {rpInspecting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin accent-text" />
+                    ) : (
+                      <ShieldCheck className="w-3.5 h-3.5 accent-text" />
+                    )}
+                    <span>Verify &amp; Hash SHA-1</span>
+                  </button>
+                </div>
+              </div>
+
+              {rpInspectInfo && (
+                <div className="p-3 rounded-xl bg-emerald-500/[0.08] border border-emerald-500/30 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {rpInspectInfo.has_pack_mcmeta ? 'Valid Minecraft resource pack' : 'ZIP downloaded (pack.mcmeta missing at root)'}
+                    {rpInspectInfo.pack_format ? ` · format ${rpInspectInfo.pack_format}` : ''} ·{' '}
+                    {formatBytes(rpInspectInfo.size_bytes)}
+                    {rpInspectInfo.description ? ` — ${rpInspectInfo.description}` : ''}
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+                    SHA-1 Hash (<code className="font-mono">resource-pack-sha1</code>)
+                  </label>
+                  <input
+                    type="text"
+                    value={rpSha1}
+                    onChange={(e) => setRpSha1(e.target.value)}
+                    placeholder="Auto-filled by Verify & Hash SHA-1"
+                    className="input-field w-full px-3 py-2 rounded-xl text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--text-secondary)] mb-1">
+                    Join Prompt Message (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={rpPrompt}
+                    onChange={(e) => setRpPrompt(e.target.value)}
+                    placeholder="Download our server's custom textures!"
+                    className="input-field w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex items-center gap-2.5">
+                  <SpringToggle
+                    checked={rpRequired}
+                    onChange={() => setRpRequired((v) => !v)}
+                  />
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--text-primary)]">
+                      Require Resource Pack on Join
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      Disconnect players who decline the automatic download
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {rpUrl.trim() && (
+                    <button
+                      type="button"
+                      disabled={rpSaving}
+                      onClick={() => handleSaveResourcePack(true)}
+                      className="btn-danger px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={rpSaving || !rpUrl.trim()}
+                    onClick={() => handleSaveResourcePack(false)}
+                    className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    {rpSaving ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span>Apply to Server</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

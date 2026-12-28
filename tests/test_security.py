@@ -15,10 +15,13 @@ from backend.config import safe_resolve_child
 from backend.crash_analyzer import analyze_server_crashes
 from backend.discord_alerts import validate_discord_webhook_url
 from backend.file_world_manager import (
+    apply_resource_pack_config,
     delete_server_file_entry,
+    get_resource_pack_config,
     list_server_files,
     read_server_text_file,
     validate_and_save_server_icon,
+    validate_resource_pack_url,
     write_server_text_file,
 )
 from backend.main import app
@@ -435,6 +438,40 @@ class SecurityAndFeatureTests(unittest.TestCase):
 
         line_empty = "[19:33:00 INFO]: There are 0 of a max of 10 players online:"
         self.assertEqual(parse_player_log_event(line_empty), ("sync", set()))
+
+    def test_resource_pack_url_ssrf_and_properties_config(self) -> None:
+        for bad_url in (
+            "http://example.com/pack.zip",
+            "https://127.0.0.1/pack.zip",
+            "https://192.168.1.5/pack.zip",
+            "https://169.254.169.254/latest/meta-data",
+            "file:///etc/passwd",
+        ):
+            with self.assertRaises(ValueError):
+                validate_resource_pack_url(bad_url)
+
+        good_url = "https://cdn.modrinth.com/data/demo/versions/v1/pack.zip"
+        self.assertEqual(validate_resource_pack_url(good_url), good_url)
+
+        with tempfile.TemporaryDirectory() as td:
+            srv = Path(td)
+            sha1 = "a" * 40
+            saved = apply_resource_pack_config(
+                srv, good_url, sha1=sha1, require_resource_pack=True, prompt="Enjoy our textures!"
+            )
+            self.assertEqual(saved["url"], good_url)
+            self.assertEqual(saved["sha1"], sha1)
+            self.assertTrue(saved["require_resource_pack"])
+            self.assertEqual(saved["prompt"], "Enjoy our textures!")
+
+            with self.assertRaises(ValueError):
+                apply_resource_pack_config(srv, good_url, sha1="not-a-valid-sha1")
+
+            cleared = apply_resource_pack_config(srv, "", sha1="", require_resource_pack=False, prompt="")
+            self.assertEqual(cleared["url"], "")
+            self.assertEqual(cleared["sha1"], "")
+            self.assertFalse(cleared["require_resource_pack"])
+            self.assertEqual(get_resource_pack_config(srv)["url"], "")
 
 
 if __name__ == "__main__":

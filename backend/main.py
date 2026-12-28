@@ -39,6 +39,7 @@ from .config import (
     slugify_server_id,
     upsert_server_record,
 )
+from .client_pack import analyze_client_pack, build_client_mrpack
 from .crash_analyzer import analyze_server_crashes
 from .crossplay_manager import (
     detect_crossplay_state,
@@ -49,10 +50,13 @@ from .crossplay_manager import (
 from .discord_alerts import send_discord_alert, validate_discord_webhook_url
 from .file_world_manager import (
     MAX_ICON_BYTES,
+    apply_resource_pack_config,
     delete_datapack,
     delete_server_file_entry,
     delete_server_icon,
+    get_resource_pack_config,
     get_worlds_and_datapacks,
+    inspect_and_hash_resource_pack_url,
     install_uploaded_world_zip,
     list_server_files,
     read_server_text_file,
@@ -92,6 +96,7 @@ from .mod_manager import (
 from .models import (
     AutomationConfigRequest,
     BackupCreateRequest,
+    ClientPackExportRequest,
     CommandRequest,
     CreateServerFromModpackRequest,
     CreateServerRequest,
@@ -113,6 +118,8 @@ from .models import (
     RemoteAuthRequest,
     RemoteSafeModeRequest,
     RemoteShareStartRequest,
+    ResourcePackConfigRequest,
+    ResourcePackInspectRequest,
     SettingsUpdateRequest,
     UpdateServerConfigRequest,
     WorldResetRequest,
@@ -200,7 +207,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ALauncher API",
-    version="1.1.1",
+    version="1.1.2",
     description="Local Minecraft Server Launcher supporting Vanilla, Fabric, Forge, NeoForge, Paper, custom mods & modpacks.",
     lifespan=lifespan,
 )
@@ -372,7 +379,7 @@ async def api_health() -> dict[str, Any]:
     return {
         "ok": True,
         "app_name": "ALauncher",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "packaged": IS_FROZEN,
         "data_dir": str(DATA_DIR.resolve()),
     }
@@ -385,7 +392,7 @@ async def api_system_info() -> dict[str, Any]:
     reg = load_servers_registry()
     return {
         "app_name": "ALauncher",
-        "version": "1.1.1",
+        "version": "1.1.2",
         "packaged": IS_FROZEN,
         "web_url": "http://127.0.0.1:8765",
         "data_dir": str(DATA_DIR.resolve()),
@@ -2533,6 +2540,104 @@ async def api_delete_datapack(server_id: str, filename: str) -> dict[str, Any]:
         return {"deleted": filename}
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# Friend Client Modpack (.mrpack) Generator & Server Resource Pack Manager
+# ---------------------------------------------------------------------------
+
+@app.get("/api/servers/{server_id}/client-pack/preview")
+async def api_preview_client_pack(
+    server_id: str,
+    client_loader: str | None = Query(None),
+) -> dict[str, Any]:
+    record, server_dir = _require_server(server_id)
+    try:
+        return await analyze_client_pack(
+            server_dir=server_dir,
+            server_name=str(record.get("name") or server_id),
+            server_loader=str(record.get("loader") or "vanilla"),
+            mc_version=str(record.get("mc_version") or "1.21.4"),
+            client_loader=client_loader or None,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to scan client mods: {exc}")
+
+
+@app.post("/api/servers/{server_id}/client-pack/export")
+async def api_export_client_pack(
+    server_id: str, req: ClientPackExportRequest
+) -> dict[str, Any]:
+    record, server_dir = _require_server(server_id)
+    try:
+        return await build_client_mrpack(
+            server_id=server_id,
+            server_dir=server_dir,
+            server_name=str(record.get("name") or server_id),
+            server_loader=str(record.get("loader") or "vanilla"),
+            mc_version=str(record.get("mc_version") or "1.21.4"),
+            client_loader=req.client_loader,
+            include_custom_overrides=req.include_custom_overrides,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to build friend .mrpack: {exc}")
+
+
+@app.get("/api/servers/{server_id}/client-pack/download/{filename}")
+async def api_download_client_pack(server_id: str, filename: str):
+    _require_server(server_id)
+    try:
+        path = safe_resolve_child(EXPORTS_DIR, filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if (
+        not path.name.startswith(f"{server_id}_client_")
+        or not path.name.endswith(".mrpack")
+        or not path.exists()
+    ):
+        raise HTTPException(status_code=404, detail="Client modpack archive not found")
+    return FileResponse(
+        path=str(path),
+        filename=path.name,
+        media_type="application/x-modrinth-modpack+zip",
+    )
+
+
+@app.get("/api/servers/{server_id}/resource-pack")
+async def api_get_resource_pack(server_id: str) -> dict[str, Any]:
+    _, server_dir = _require_server(server_id)
+    return await asyncio.to_thread(get_resource_pack_config, server_dir)
+
+
+@app.post("/api/servers/{server_id}/resource-pack/inspect")
+async def api_inspect_resource_pack(
+    server_id: str, req: ResourcePackInspectRequest
+) -> dict[str, Any]:
+    _require_server(server_id)
+    try:
+        return await inspect_and_hash_resource_pack_url(req.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not fetch resource pack: {exc}")
+
+
+@app.put("/api/servers/{server_id}/resource-pack")
+async def api_save_resource_pack(
+    server_id: str, req: ResourcePackConfigRequest
+) -> dict[str, Any]:
+    _, server_dir = _require_server(server_id)
+    try:
+        return await asyncio.to_thread(
+            apply_resource_pack_config,
+            server_dir,
+            req.url,
+            req.sha1,
+            req.require_resource_pack,
+            req.prompt,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 # ---------------------------------------------------------------------------

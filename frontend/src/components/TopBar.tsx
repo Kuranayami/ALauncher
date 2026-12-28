@@ -178,7 +178,7 @@ export function TopBar({
           <span className="font-display text-[13px] font-semibold tracking-tight text-[var(--titlebar-text)]">
             ALauncher
           </span>
-          <span className="text-[12px] font-medium text-[var(--titlebar-text-muted)]">1.1.1</span>
+          <span className="text-[12px] font-medium text-[var(--titlebar-text-muted)]">1.1.2</span>
         </div>
 
         {runningCount > 0 && (

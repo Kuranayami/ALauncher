@@ -40,6 +40,7 @@ DEFAULT_SERVER_PROPERTIES: dict[str, str] = {
     "enable-query": "false",
     "query.port": "25565",
     "resource-pack": "",
+    "resource-pack-sha1": "",
     "resource-pack-prompt": "",
     "require-resource-pack": "false",
     "player-idle-timeout": "0",

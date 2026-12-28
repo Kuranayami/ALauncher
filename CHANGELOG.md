@@ -2,6 +2,14 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.1.2] — Friend Client Pack (`.mrpack`) & Server Resource Pack Auto-Prompt
+
+### Added
+- **1-Click Export Friend Client Pack (`.mrpack`)** in **Mods / Plugins** (`Friend Client Pack` button):
+  - Scans enabled server mods & plugins via Modrinth SHA-1 hashes + companion plugin matching (`Simple Voice Chat`, `Emotecraft`, `Plasmo Voice`, `Figura`, `Distant Horizons`, `Vivecraft`), skips server-only plugins (`Geyser`, `floodgate`, `AxtonsEmotes`, etc.), resolves matching **Fabric / NeoForge / Forge** client builds for your MC version, and exports a standard **`.mrpack`** archive + copyable **Mod List** ready for Modrinth App, Prism Launcher, or SKlauncher.
+- **Server Resource Pack (Auto-Download on Join)** in **Files & Worlds → Worlds & Datapacks**:
+  - Validates public `https://` resource pack `.zip` URLs (per-redirect SSRF protection + 250 MB cap), inspects `pack.mcmeta`, computes exact **`resource-pack-sha1`**, and saves `resource-pack`, `resource-pack-sha1`, `require-resource-pack`, and `resource-pack-prompt` directly into `server.properties`.
+
 ## [v1.1.1] — Paper 26.x / Bedrock Player Monitoring Fix & Built-In Commands
 
 ### Added

@@ -404,6 +404,68 @@ export interface ServerExportEntry {
   created_at: string;
 }
 
+export interface ClientPackIncludedMod {
+  project_id: string;
+  slug: string;
+  name: string;
+  icon_url?: string | null;
+  client_side: string;
+  server_side: string;
+  version_number: string;
+  filename: string;
+  url: string;
+  size_bytes: number;
+  project_url: string;
+  exact_mc_match: boolean;
+}
+
+export interface ClientPackPreview {
+  server_name: string;
+  server_loader: string;
+  mc_version: string;
+  client_loader: 'fabric' | 'neoforge' | 'forge';
+  loader_dependency_key: string;
+  loader_version: string;
+  included_mods: ClientPackIncludedMod[];
+  skipped_server_only: Array<{ name: string; filename: string; reason: string }>;
+  manual_mods: Array<{
+    name: string;
+    filename: string;
+    reason: string;
+    project_url?: string | null;
+    can_bundle_override?: boolean;
+  }>;
+  share_text: string;
+}
+
+export interface ClientPackExportResult {
+  filename: string;
+  size_bytes: number;
+  download_url: string;
+  included_count: number;
+  bundled_overrides: number;
+  skipped_count: number;
+  manual_count: number;
+  share_text: string;
+}
+
+export interface ResourcePackConfig {
+  url: string;
+  sha1: string;
+  require_resource_pack: boolean;
+  prompt: string;
+}
+
+export interface ResourcePackInspectResult {
+  url: string;
+  resolved_url: string;
+  sha1: string;
+  size_bytes: number;
+  has_pack_mcmeta: boolean;
+  pack_format: number | null;
+  description: string;
+}
+
 export interface RemoteShareSession {
   is_remote: boolean;
   authenticated: boolean;
