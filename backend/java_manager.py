@@ -200,17 +200,29 @@ def detect_java_installations() -> list[dict[str, Any]]:
     for root in roots:
         if not root.exists():
             continue
+        is_mc_runtime_root = root.name.lower() == "runtime"
+        is_generic_opt = root == Path("/opt")
         try:
             for item in root.iterdir():
+                if not item.is_dir():
+                    continue
+                if is_generic_opt:
+                    low_name = item.name.lower()
+                    if not any(
+                        tok in low_name
+                        for tok in ("java", "jdk", "jre", "temurin", "zulu", "graal", "corretto", "adoptium", "bellsoft", "openjdk")
+                    ):
+                        continue
                 for rel_bin in (
                     item / "bin" / JAVA_BIN_NAME,
                     item / "Contents" / "Home" / "bin" / JAVA_BIN_NAME,
                 ):
                     if rel_bin.exists():
                         candidates.append((rel_bin, "system"))
-                # Minecraft runtime nesting: runtime/<name>/<os>/<name>/bin/java
-                for nested in item.glob(f"*/**/bin/{JAVA_BIN_NAME}"):
-                    candidates.append((nested, "minecraft"))
+                # Only recurse inside Minecraft Launcher runtime/ folders (never crawl /opt or /usr/lib/jvm!)
+                if is_mc_runtime_root:
+                    for nested in item.glob(f"*/**/bin/{JAVA_BIN_NAME}"):
+                        candidates.append((nested, "minecraft"))
         except Exception:
             continue
 
