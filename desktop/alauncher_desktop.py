@@ -56,6 +56,28 @@ def _ensure_safe_stdio() -> None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
 
+def _configure_linux_runtime_env() -> None:
+    """Apply WebKit2GTK stability flags & bundled CA certs before importing GTK/WebKit on Linux."""
+    if platform.system() != "Linux":
+        return
+    # Avoid blank/invisible WebKit2GTK layers on Xfce, Intel/AMD/NVIDIA & VM GPUs caused by DMA-BUF bugs
+    os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+    # Ensure HTTPS requests (Mojang, Paper, Modrinth, GitHub, Adoptium, Cloudflare) have valid CA certs
+    try:
+        import certifi
+
+        ca_bundle = certifi.where()
+        if ca_bundle and Path(ca_bundle).is_file():
+            existing_ssl = os.environ.get("SSL_CERT_FILE", "")
+            if not existing_ssl or not Path(existing_ssl).is_file():
+                os.environ["SSL_CERT_FILE"] = ca_bundle
+            existing_req = os.environ.get("REQUESTS_CA_BUNDLE", "")
+            if not existing_req or not Path(existing_req).is_file():
+                os.environ["REQUESTS_CA_BUNDLE"] = ca_bundle
+    except Exception:
+        pass
+
+
 def _enable_windows_dpi_and_app_id() -> None:
     if platform.system() != "Windows":
         return
@@ -443,14 +465,88 @@ class DesktopBridge:
             "desktop": True,
             "platform": platform.system().lower(),
             "web_url": self._base_url,
+            "local_url": self._base_url,
             "shared_with_website": not self._owns_backend,
             "owns_backend": self._owns_backend,
             "maximized": self._is_maximized,
         }
 
-    def open_in_browser(self) -> bool:
-        webbrowser.open(self._base_url)
+    def open_remote_url(self, raw_url: str) -> dict[str, Any]:
+        """Navigate the desktop app window to a friend's verified https://*.trycloudflare.com share link."""
+        from backend.remote_share import validate_friend_invite_url
+
+        safe_url = validate_friend_invite_url(raw_url)
+        if self._window is None:
+            raise RuntimeError("Desktop window not ready.")
+        self._window.load_url(safe_url)
+        return {"loaded": safe_url}
+
+    def return_to_local(self) -> bool:
+        """Switch the desktop app window back to the user's own local ALauncher backend."""
+        if self._window is None:
+            return False
+        self._window.load_url(f"{self._base_url}/?desktop=1")
         return True
+
+    def open_in_browser(self) -> bool:
+        try:
+            from backend.security import open_external_url
+
+            open_external_url(self._base_url)
+        except Exception:
+            webbrowser.open(self._base_url)
+        return True
+
+    def pick_folder(self) -> dict[str, Any]:
+        """Open a native folder picker directly (GTK3 FileChooserDialog on Linux, avoids PyInstaller zenity bugs)."""
+        if platform.system() == "Linux":
+            gtk_win = self._get_gtk_window()
+            done = threading.Event()
+            result: dict[str, Any] = {"path": None, "error": None}
+
+            def _open_gtk_chooser() -> None:
+                try:
+                    import gi
+
+                    gi.require_version("Gtk", "3.0")
+                    from gi.repository import Gtk
+
+                    dialog = Gtk.FileChooserDialog(
+                        title="Select your existing Minecraft server folder",
+                        parent=gtk_win,
+                        action=Gtk.FileChooserAction.SELECT_FOLDER,
+                    )
+                    dialog.add_buttons(
+                        Gtk.STOCK_CANCEL,
+                        Gtk.ResponseType.CANCEL,
+                        Gtk.STOCK_OPEN,
+                        Gtk.ResponseType.OK,
+                    )
+                    dialog.set_modal(True)
+                    dialog.set_keep_above(True)
+                    dialog.set_current_folder(str(Path.home()))
+                    response = dialog.run()
+                    if response == Gtk.ResponseType.OK:
+                        chosen = dialog.get_filename()
+                        result["path"] = chosen if chosen else None
+                    dialog.destroy()
+                except Exception as exc:
+                    result["error"] = str(exc)
+                finally:
+                    done.set()
+
+            if self._run_on_gtk_thread(_open_gtk_chooser):
+                done.wait(timeout=180.0)
+                if not result["error"]:
+                    return result
+
+        # Fallback for Windows/macOS or if GTK dialog failed
+        try:
+            from backend.server_transfer import open_native_folder_dialog
+
+            return {"path": open_native_folder_dialog(), "error": None}
+        except Exception as exc:
+            return {"path": None, "error": str(exc)}
 
     def set_titlebar_theme(self, mode: str) -> bool:
         self._mode = "light" if mode == "light" else "dark"
@@ -731,6 +827,7 @@ def _run_smoke_test(host: str, port: int) -> int:
 
 def main() -> int:
     _ensure_safe_stdio()
+    _configure_linux_runtime_env()
     parser = argparse.ArgumentParser(description="ALauncher Desktop Application (Windows & Linux)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Local port (default: 8765)")

@@ -5,6 +5,7 @@ import { api } from '../api';
 import { THEMES, type ThemeId } from '../themes';
 import type { GlobalSettings, JvmPreset, SystemInfo } from '../types';
 import { SpringToggle } from './badges';
+import { CustomSelect } from './CustomSelect';
 
 interface SettingsViewProps {
   settings: GlobalSettings | null;
@@ -447,15 +448,17 @@ export function SettingsView({
           </div>
           <div>
             <label className="block text-xs text-[var(--text-secondary)] mb-1">JVM flags</label>
-            <select
+            <CustomSelect
               value={defaultPreset}
-              onChange={(e) => setDefaultPreset(e.target.value as JvmPreset)}
-              className="input-field w-full px-3 py-2 rounded-xl text-xs"
-            >
-              <option value="aikar">Aikar&apos;s flags</option>
-              <option value="g1gc">Balanced G1GC</option>
-              <option value="default">Defaults</option>
-            </select>
+              onChange={(v) => setDefaultPreset(v as JvmPreset)}
+              ariaLabel="Default JVM flags"
+              options={[
+                { value: 'aikar', label: "Aikar's flags" },
+                { value: 'g1gc', label: 'Balanced G1GC' },
+                { value: 'default', label: 'Defaults' },
+              ]}
+              className="w-full px-3 py-2 rounded-xl text-xs"
+            />
           </div>
         </div>
 

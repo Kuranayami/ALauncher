@@ -17,6 +17,7 @@ import { JavaManagerView } from './components/JavaManagerView';
 import { JobToastBar } from './components/JobToastBar';
 import { LibraryView } from './components/LibraryView';
 import { PlayitView } from './components/PlayitView';
+import { RemoteAuthGate } from './components/RemoteAuthGate';
 import { RightPanel } from './components/RightPanel';
 import { ServerDetailView } from './components/ServerDetailView';
 import { SettingsView } from './components/SettingsView';
@@ -29,6 +30,8 @@ import type {
   GlobalSettings,
   LoaderType,
   PlayitStatus,
+  RemoteShareSession,
+  RemoteShareStatus,
   ServerRecord,
   ServerRuntimeStatus,
   SystemInfo,
@@ -68,6 +71,9 @@ export default function App() {
       window.pywebview?.api
         ?.get_mode?.()
         .then((mode) => {
+          if (mode?.platform === 'linux') {
+            document.documentElement.dataset.platform = 'linux';
+          }
           if (typeof mode?.maximized === 'boolean') setIsMaximized(mode.maximized);
           if (typeof mode?.shared_with_website === 'boolean') {
             setDesktopSharedWithWeb(mode.shared_with_website);
@@ -88,9 +94,15 @@ export default function App() {
   const [settings, setSettings] = useState<GlobalSettings | null>(null);
   const [servers, setServers] = useState<ServerRecord[]>([]);
   const [playitStatus, setPlayitStatus] = useState<PlayitStatus | null>(null);
+  const [remoteSession, setRemoteSession] = useState<RemoteShareSession | null>(null);
+  const [remoteAuthChecked, setRemoteAuthChecked] = useState(false);
+  const [remoteStatus, setRemoteStatus] = useState<RemoteShareStatus | null>(null);
   const [tasks, setTasks] = useState<BackgroundTask[]>([]);
   const [dismissedTasks, setDismissedTasks] = useState<Set<string>>(new Set());
   const [notices, setNotices] = useState<ToastNotice[]>([]);
+
+  const isRemoteSession = Boolean(remoteSession?.is_remote);
+  const isRemoteAuthed = !isRemoteSession || Boolean(remoteSession?.authenticated);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createLoaderPreset, setCreateLoaderPreset] = useState<LoaderType | undefined>(undefined);
@@ -114,11 +126,32 @@ export default function App() {
       setTheme(safe);
       applyThemeToDom(safe);
       window.pywebview?.api?.set_titlebar_theme?.(THEME_MAP[safe].mode).catch(() => {});
-      api.updateSettings({ theme: safe }).catch(() => {});
+      if (!isRemoteSession) {
+        api.updateSettings({ theme: safe }).catch(() => {});
+      }
       notify(`Theme switched to ${THEME_MAP[safe].name}`, 'success');
     },
-    [notify]
+    [isRemoteSession, notify]
   );
+
+  const handleReturnLocal = useCallback(() => {
+    window.pywebview?.api?.return_to_local?.().catch((err) => {
+      notify((err as Error).message, 'error');
+    });
+  }, [notify]);
+
+  const handleLogoutRemote = useCallback(async () => {
+    try {
+      await api.logoutRemote();
+    } catch {
+      // Clear local auth view regardless
+    }
+    setRemoteSession((prev) =>
+      prev
+        ? { ...prev, authenticated: false }
+        : { is_remote: true, authenticated: false, safe_mode: true, public_host: null }
+    );
+  }, []);
 
   const handleOpenWebBrowser = useCallback(async () => {
     try {
@@ -157,23 +190,54 @@ export default function App() {
 
   const refreshCore = useCallback(async () => {
     try {
-      const [sys, srvList, tList, pStatus] = await Promise.all([
+      const [sys, srvList, tList, pStatus, rStatus] = await Promise.all([
         api.getSystemInfo(),
         api.listServers(),
         api.listTasks(),
         api.getPlayitStatus().catch(() => null),
+        isRemoteSession ? Promise.resolve(null) : api.getRemoteStatus().catch(() => null),
       ]);
       setSystemInfo(sys);
       setServers(srvList);
       setTasks(tList);
       if (pStatus) setPlayitStatus(pStatus);
+      if (rStatus) setRemoteStatus(rStatus);
     } catch {
-      // Backend restarting
+      // Backend restarting or remote session expired
     }
+  }, [isRemoteSession]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getRemoteSession()
+      .then((sess) => {
+        if (!active) return;
+        setRemoteSession(sess);
+        setRemoteAuthChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        const looksRemote =
+          typeof window !== 'undefined' &&
+          window.location.hostname.toLowerCase().endsWith('.trycloudflare.com');
+        setRemoteSession({
+          is_remote: looksRemote,
+          authenticated: !looksRemote,
+          safe_mode: looksRemote,
+          public_host: looksRemote ? window.location.hostname : null,
+        });
+        setRemoteAuthChecked(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
+    if (!remoteAuthChecked || !isRemoteAuthed) return;
     refreshCore();
+    if (isRemoteSession) return;
     api
       .getSettings()
       .then((s) => {
@@ -186,16 +250,17 @@ export default function App() {
         }
       })
       .catch(() => {});
-  }, [refreshCore]);
+  }, [isRemoteAuthed, isRemoteSession, refreshCore, remoteAuthChecked]);
 
   const hasActiveTasks =
     tasks.some((t) => t.status === 'running' || t.status === 'queued') ||
-    Boolean(playitStatus?.claim?.active);
+    Boolean(playitStatus?.claim?.active) ||
+    Boolean(remoteStatus?.phase === 'starting');
   useEffect(() => {
-    if (isShutDown) return;
+    if (isShutDown || !remoteAuthChecked || !isRemoteAuthed) return;
     const interval = window.setInterval(refreshCore, hasActiveTasks ? 1500 : 4000);
     return () => window.clearInterval(interval);
-  }, [hasActiveTasks, isShutDown, refreshCore]);
+  }, [hasActiveTasks, isRemoteAuthed, isShutDown, refreshCore, remoteAuthChecked]);
 
   const handleConfirmShutdown = async () => {
     setConfirmShutdownOpen(false);
@@ -267,6 +332,11 @@ export default function App() {
   ).length;
 
   const handleCloseDesktopWindow = useCallback(() => {
+    // In remote mode, closing the window never tries to shut down the friend's host backend.
+    if (isRemoteSession) {
+      window.pywebview?.api?.close_window?.().catch(() => {});
+      return;
+    }
     // If attached to an already-running website, just close the desktop window and keep servers running.
     // If desktop owns the backend and servers are live, confirm before stopping them.
     if (!desktopSharedWithWeb && runningCount > 0) {
@@ -278,7 +348,30 @@ export default function App() {
     } else {
       setConfirmShutdownOpen(true);
     }
-  }, [desktopSharedWithWeb, runningCount]);
+  }, [desktopSharedWithWeb, isRemoteSession, runningCount]);
+
+  if (remoteAuthChecked && isRemoteSession && !remoteSession?.authenticated) {
+    const initialErr =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('remote_error')
+        : null;
+    return (
+      <RemoteAuthGate
+        publicHost={remoteSession?.public_host ?? null}
+        initialError={initialErr}
+        isDesktopApp={isDesktopApp}
+        onAuthenticated={() => {
+          window.history.replaceState({}, '', '/');
+          setRemoteSession((prev) =>
+            prev
+              ? { ...prev, authenticated: true }
+              : { is_remote: true, authenticated: true, safe_mode: true, public_host: null }
+          );
+        }}
+        onReturnLocal={handleReturnLocal}
+      />
+    );
+  }
 
   const selectedServer = servers.find((s) => s.id === selectedServerId) || null;
   const viewKey = activePage === 'server' && selectedServer ? `server-${selectedServer.id}` : activePage;
@@ -295,6 +388,10 @@ export default function App() {
         runningCount={runningCount}
         isDesktopApp={isDesktopApp}
         isMaximized={isMaximized}
+        isRemoteSession={isRemoteSession}
+        remoteHost={remoteSession?.public_host}
+        onReturnLocal={handleReturnLocal}
+        onLogoutRemote={handleLogoutRemote}
         onChangeTheme={handleChangeTheme}
         onOpenImport={() => setImportServerOpen(true)}
         onOpenJava={() => setActivePage('java')}
@@ -389,8 +486,12 @@ export default function App() {
                 {activePage === 'playit' && (
                   <PlayitView
                     status={playitStatus}
+                    remoteStatus={remoteStatus}
+                    isDesktopApp={isDesktopApp}
+                    isRemoteSession={isRemoteSession}
                     servers={servers}
                     onStatusChange={setPlayitStatus}
+                    onRemoteStatusChange={setRemoteStatus}
                     onSelectServer={handleSelectServer}
                     onStartServer={handleStartServer}
                     onTasksStarted={refreshCore}
@@ -414,12 +515,18 @@ export default function App() {
                       setSelectedServerId(null);
                       setActivePage('library');
                     }}
-                    onBrowseForServer={(srv, initialQuery) => {
+                    onBrowseForServer={(srv, initialQuery, contentType) => {
+                      const resolvedType =
+                        contentType ||
+                        (srv.loader === 'paper' || srv.loader === 'crossplay' ? 'plugin' : 'mod');
                       setHubFilters((prev) => ({
                         ...prev,
+                        source:
+                          resolvedType === 'datapack' || resolvedType === 'world'
+                            ? 'modrinth'
+                            : prev.source,
                         targetServerId: srv.id,
-                        contentType:
-                          srv.loader === 'paper' || srv.loader === 'crossplay' ? 'plugin' : 'mod',
+                        contentType: resolvedType,
                       }));
                       if (initialQuery) setPendingSearchQuery(initialQuery);
                       setActivePage('browse');

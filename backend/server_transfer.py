@@ -17,6 +17,7 @@ from .loaders import detect_launch_spec
 from .security import (
     MAX_ARCHIVE_FILES,
     MAX_SERVER_ZIP_UNCOMPRESSED_BYTES,
+    clean_subprocess_env,
     safe_extract_zip_member,
     sanitize_bat_title,
     validate_launch_spec,
@@ -66,25 +67,51 @@ def open_native_folder_dialog() -> str | None:
         chosen = (proc.stdout or "").strip()
         return chosen if (proc.returncode == 0 and chosen) else None
 
-    # Linux (zenity or kdialog if available)
+    # Linux (zenity, kdialog, yad, or system python3 GTK fallback — always scrubbed of PyInstaller LD_LIBRARY_PATH!)
+    clean_env = clean_subprocess_env()
+    dialog_cmds: list[list[str]] = []
     if shutil.which("zenity"):
-        proc = subprocess.run(
-            ["zenity", "--file-selection", "--directory", "--title=Select Minecraft server folder"],
-            capture_output=True,
-            text=True,
-            timeout=180,
-        )
-        chosen = (proc.stdout or "").strip()
-        return chosen if (proc.returncode == 0 and chosen) else None
+        dialog_cmds.append(["zenity", "--file-selection", "--directory", "--title=Select Minecraft server folder"])
     if shutil.which("kdialog"):
-        proc = subprocess.run(
-            ["kdialog", "--getexistingdirectory", str(Path.home())],
-            capture_output=True,
-            text=True,
-            timeout=180,
+        dialog_cmds.append(["kdialog", "--getexistingdirectory", str(Path.home())])
+    if shutil.which("yad"):
+        dialog_cmds.append(["yad", "--file", "--directory", "--title=Select Minecraft server folder"])
+    if shutil.which("python3"):
+        gtk_script = (
+            "import gi; gi.require_version('Gtk','3.0'); from gi.repository import Gtk; "
+            "d=Gtk.FileChooserDialog(title='Select Minecraft server folder', action=Gtk.FileChooserAction.SELECT_FOLDER); "
+            "d.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK); "
+            "r=d.run(); print(d.get_filename() or '') if r==Gtk.ResponseType.OK else None; d.destroy()"
         )
-        chosen = (proc.stdout or "").strip()
-        return chosen if (proc.returncode == 0 and chosen) else None
+        dialog_cmds.append(["python3", "-c", gtk_script])
+
+    saw_working_tool = False
+    for cmd in dialog_cmds:
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=180,
+                env=clean_env,
+            )
+            chosen = (proc.stdout or "").strip()
+            if proc.returncode == 0:
+                saw_working_tool = True
+                return chosen if chosen else None
+            # returncode 1 typically means user clicked Cancel in zenity/kdialog/yad
+            if proc.returncode == 1 and cmd[0] in ("zenity", "kdialog", "yad"):
+                saw_working_tool = True
+                return None
+        except subprocess.TimeoutExpired:
+            return None
+        except Exception:
+            continue
+
+    if not saw_working_tool:
+        raise RuntimeError(
+            "No Linux folder picker available (install 'zenity' or 'kdialog'), or paste the server folder path directly."
+        )
     return None
 
 

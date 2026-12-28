@@ -17,6 +17,7 @@ from .config import RUNTIMES_DIR, USER_AGENT, ensure_dirs, safe_resolve_child
 from .security import (
     MAX_ARCHIVE_FILES,
     MAX_RUNTIME_UNCOMPRESSED_BYTES,
+    clean_subprocess_env,
     safe_extract_zip_member,
     validate_download_url,
     validate_java_executable_path,
@@ -99,6 +100,7 @@ def probe_java_executable(java_exe: Path, source: str = "system") -> dict[str, A
             text=True,
             timeout=5,
             creationflags=creationflags,
+            env=clean_subprocess_env(),
         )
         out = (proc.stderr or "") + "\n" + (proc.stdout or "")
         major, raw_ver = parse_java_major(out)
@@ -184,7 +186,16 @@ def detect_java_installations() -> list[dict[str, Any]]:
             ]
         )
     else:
-        roots.extend([Path("/usr/lib/jvm"), Path("/usr/java")])
+        roots.extend(
+            [
+                Path("/usr/lib/jvm"),
+                Path("/usr/lib64/jvm"),
+                Path("/usr/java"),
+                Path("/opt"),
+                Path.home() / ".sdkman" / "candidates" / "java",
+                Path.home() / ".local" / "share" / "jdk",
+            ]
+        )
 
     for root in roots:
         if not root.exists():
@@ -207,7 +218,8 @@ def detect_java_installations() -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     for exe, source in candidates:
         try:
-            key = str(exe.resolve()).lower()
+            resolved = str(exe.resolve())
+            key = resolved.lower() if IS_WINDOWS else resolved
         except Exception:
             continue
         if key in seen:

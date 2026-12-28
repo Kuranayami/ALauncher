@@ -2,6 +2,21 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.1.0] — Remote Co-Admin (Cloudflare Quick Tunnel) & Linux Fixes
+
+### Added
+- **Worlds & Datapacks in Content Hub + `+ Worlds / Datapacks` Button**: Browse and 1-click install **Datapacks** & **Worlds** directly inside **Content Hub** (Modrinth datapacks & world-gen packs with zero API key + CurseForge datapacks & adventure/survival worlds), and jump straight there from the server header **`+ Worlds / Datapacks`** pill or **`Browse Worlds` / `Browse Datapacks`** buttons inside **Files & Worlds**.
+- **Custom Theme-Aware Dropdowns (`CustomSelect`)**: Replaced all 15 native `<select>` elements with a portal-rendered, keyboard-accessible dropdown styled to match every theme (prevents WebKit2GTK cream `□□□□` popup menus on Linux).
+- **Share Control (Cloudflare Quick Tunnel)** inside **Play with Friends**: Host can install the SHA-256 verified official `cloudflared` binary in 1 click and generate an encrypted, temporary **`https://*.trycloudflare.com`** invite link (no Cloudflare account or port forwarding required).
+- **Friend Remote Access (Browser or Desktop App)**: Friends can paste a host's invite link directly into **Open a Friend's Shared ALauncher** to manage the server inside their own desktop app (`ALauncher.exe` / Linux app) or browser, with a dedicated `RemoteAuthGate`, `Remote Co-Admin` title bar pill, and 1-click **My Local App** / **Disconnect** switch.
+- **Hardened Remote Security & Safe Co-Admin Mode**: Opt-in (OFF by default on startup), constant-time secret invite token validation (`hmac.compare_digest`), IP rate-limiting (10 failed attempts / 5 min), `HttpOnly; Secure; SameSite=Lax` session cookie (`alauncher_remote_session`, 12h TTL), `?invite=` query-string stripping via `302` redirect, proxy header anti-spoofing (`CF-Connecting-IP` / `CF-Ray` / `X-Forwarded-For`), strict remote Origin/WebSocket CSRF checks, host-only endpoint blocking (shutdown, settings/secrets, local folder pickers/imports, playit reset/login, remote link management), and **Safe Co-Admin Mode** (ON by default, blocking deletes, world resets, and backup restores/deletes).
+- **Live Session Control**: Connected Friends list, **Rotate Link** (instant token regeneration + disconnect all friends), and automatic tunnel shutdown on app/server exit.
+
+### Fixed (Linux / Xfce / WebKit2GTK)
+- **Blank / Invisible Text & `□□□□` Tofu Boxes**: Removed `ui-monospace` from CSS and added crisp native Linux system font stacks (`DejaVu Sans` / `Liberation Sans` / `Noto Sans` & `DejaVu Sans Mono` / `Liberation Mono` / `Noto Sans Mono`) when running on Linux, plus `WEBKIT_DISABLE_DMABUF_RENDERER=1` before GTK/WebKit2 initialization.
+- **Import Server `Browse` Folder Picker on Linux**: Added native in-process GTK 3 `Gtk.FileChooserDialog` (`DesktopBridge.pick_folder()`) inside the Linux desktop app, scrubbed PyInstaller's `LD_LIBRARY_PATH` (`clean_subprocess_env()`) for `zenity`, `kdialog`, `yad`, `xdg-open`, `java`, `playitd`, and `cloudflared`, and added helpful fallback errors if no Linux picker tool is installed.
+- **Linux PyInstaller TLS Certificates & Java Discovery**: Bundled `certifi` CA certificates in `ALauncher.spec` (sets `SSL_CERT_FILE`/`REQUESTS_CA_BUNDLE` if needed on minimal Linux distros), added `gi.repository.GdkPixbuf` hidden import, and expanded Linux Java discovery (`/usr/lib64/jvm`, `/opt`, SDKMAN, `~/.local/share/jdk`).
+
 ## [v1.0.2] — Native Linux (Xfce / GTK / WebKit2) Desktop App
 
 ### Added

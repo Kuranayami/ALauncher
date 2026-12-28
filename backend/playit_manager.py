@@ -20,6 +20,7 @@ from .config import PLAYIT_DIR, USER_AGENT, ensure_dirs, safe_resolve_child
 from .security import (
     MAX_ARCHIVE_FILES,
     MAX_RUNTIME_UNCOMPRESSED_BYTES,
+    clean_subprocess_env,
     validate_download_url,
     verify_file_hash,
 )
@@ -535,6 +536,7 @@ class PlayitManager:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             creationflags=creationflags,
+            env=clean_subprocess_env(),
         )
         self._proc = proc
         self._reader_task = asyncio.create_task(self._stdout_loop(proc))

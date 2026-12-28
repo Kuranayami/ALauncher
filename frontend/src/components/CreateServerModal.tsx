@@ -22,6 +22,7 @@ import type {
   ServerRecord,
 } from '../types';
 import { EngineEmblem } from './EngineArt';
+import { CustomSelect } from './CustomSelect';
 import { ModalShell } from './ModalShell';
 import { LOADER_META, SpringToggle } from './badges';
 
@@ -328,24 +329,27 @@ export function CreateServerModal({
                         />
                       </div>
                     </div>
-                    <select
+                    <CustomSelect
                       value={mcVersion}
-                      onChange={(e) => setMcVersion(e.target.value)}
+                      onChange={setMcVersion}
                       disabled={loadingVersions}
-                      className="input-field w-full px-3.5 py-2.5 rounded-xl text-xs font-mono"
-                    >
-                      {loadingVersions ? (
-                        <option>Loading Minecraft versions...</option>
-                      ) : versions.length === 0 ? (
-                        <option value="">No versions available</option>
-                      ) : (
-                        versions.slice(0, 120).map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.id} {!v.stable ? '(snapshot)' : ''}
-                          </option>
-                        ))
-                      )}
-                    </select>
+                      mono
+                      ariaLabel="Minecraft version"
+                      placeholder={
+                        loadingVersions
+                          ? 'Loading Minecraft versions...'
+                          : 'No versions available'
+                      }
+                      options={
+                        loadingVersions
+                          ? []
+                          : versions.slice(0, 120).map((v) => ({
+                              value: v.id,
+                              label: `${v.id}${!v.stable ? ' (snapshot)' : ''}`,
+                            }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl text-xs"
+                    />
                   </div>
                 </div>
               </div>
@@ -535,36 +539,36 @@ export function CreateServerModal({
                             <label className="block text-[11px] text-[var(--text-muted)] mb-1">
                               {LOADER_META[loader].label} Build
                             </label>
-                            <select
+                            <CustomSelect
                               value={loaderVersion}
-                              onChange={(e) => setLoaderVersion(e.target.value)}
+                              onChange={setLoaderVersion}
                               disabled={loadingBuilds || builds.length === 0}
-                              className="input-field w-full px-2 py-1.5 rounded-lg text-xs font-mono"
-                            >
-                              {builds.length === 0 ? (
-                                <option value="">Latest</option>
-                              ) : (
-                                builds.map((b) => (
-                                  <option key={b.id} value={b.id}>
-                                    {b.label}
-                                  </option>
-                                ))
-                              )}
-                            </select>
+                              mono
+                              ariaLabel={`${LOADER_META[loader].label} build`}
+                              placeholder="Latest"
+                              options={
+                                builds.length === 0
+                                  ? [{ value: '', label: 'Latest' }]
+                                  : builds.map((b) => ({ value: b.id, label: b.label }))
+                              }
+                              className="w-full px-2 py-1.5 rounded-lg text-xs"
+                            />
                           </div>
                           <div>
                             <label className="block text-[11px] text-[var(--text-muted)] mb-1">
                               JVM Flags
                             </label>
-                            <select
+                            <CustomSelect
                               value={jvmPreset}
-                              onChange={(e) => setJvmPreset(e.target.value as JvmPreset)}
-                              className="input-field w-full px-2 py-1.5 rounded-lg text-xs"
-                            >
-                              <option value="aikar">Aikar&apos;s</option>
-                              <option value="g1gc">G1GC</option>
-                              <option value="default">Default</option>
-                            </select>
+                              onChange={(v) => setJvmPreset(v as JvmPreset)}
+                              ariaLabel="JVM flags"
+                              options={[
+                                { value: 'aikar', label: "Aikar's" },
+                                { value: 'g1gc', label: 'G1GC' },
+                                { value: 'default', label: 'Default' },
+                              ]}
+                              className="w-full px-2 py-1.5 rounded-lg text-xs"
+                            />
                           </div>
                         </div>
 
@@ -729,17 +733,13 @@ export function CreateServerModal({
                       <label className="block text-[11px] text-[var(--text-muted)] mb-1">
                         Loader
                       </label>
-                      <select
+                      <CustomSelect
                         value={packLoader}
-                        onChange={(e) => setPackLoader(e.target.value as LoaderType)}
-                        className="input-field w-full px-2.5 py-2 rounded-xl text-xs"
-                      >
-                        {LOADERS.map((l) => (
-                          <option key={l} value={l}>
-                            {LOADER_META[l].label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(v) => setPackLoader(v as LoaderType)}
+                        ariaLabel="Modpack loader"
+                        options={LOADERS.map((l) => ({ value: l, label: LOADER_META[l].label }))}
+                        className="w-full px-2.5 py-2 rounded-xl text-xs"
+                      />
                     </div>
                     <div>
                       <label className="block text-[11px] text-[var(--text-muted)] mb-1">
@@ -757,17 +757,17 @@ export function CreateServerModal({
                       <label className="block text-[11px] text-[var(--text-muted)] mb-1">
                         Max RAM
                       </label>
-                      <select
-                        value={maxRam}
-                        onChange={(e) => setMaxRam(Number(e.target.value))}
-                        className="input-field w-full px-2.5 py-2 rounded-xl text-xs font-mono"
-                      >
-                        {[2048, 4096, 6144, 8192, 12288].map((mb) => (
-                          <option key={mb} value={mb}>
-                            {mb / 1024} GB
-                          </option>
-                        ))}
-                      </select>
+                      <CustomSelect
+                        value={String(maxRam)}
+                        onChange={(v) => setMaxRam(Number(v))}
+                        mono
+                        ariaLabel="Modpack max RAM"
+                        options={[2048, 4096, 6144, 8192, 12288].map((mb) => ({
+                          value: String(mb),
+                          label: `${mb / 1024} GB`,
+                        }))}
+                        className="w-full px-2.5 py-2 rounded-xl text-xs"
+                      />
                     </div>
                   </div>
 

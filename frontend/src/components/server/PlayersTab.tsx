@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
 import type { PlayersState, ServerRecord } from '../../types';
+import { CustomSelect } from '../CustomSelect';
 
 interface PlayersTabProps {
   server: ServerRecord;
@@ -206,16 +207,18 @@ export function PlayersTab({ server, onNotify }: PlayersTabProps) {
             className="input-field flex-1 min-w-[200px] px-3 py-1.5 rounded-lg text-xs"
           />
           {subTab === 'ops' && (
-            <select
-              value={opLevel}
-              onChange={(e) => setOpLevel(Number(e.target.value))}
-              className="input-field px-2.5 py-1.5 rounded-lg text-xs"
-            >
-              <option value={4}>Level 4 (Admin)</option>
-              <option value={3}>Level 3 (Moderator)</option>
-              <option value={2}>Level 2 (Commands)</option>
-              <option value={1}>Level 1 (Spawn)</option>
-            </select>
+            <CustomSelect
+              value={String(opLevel)}
+              onChange={(v) => setOpLevel(Number(v))}
+              ariaLabel="OP permission level"
+              options={[
+                { value: '4', label: 'Level 4 (Admin)' },
+                { value: '3', label: 'Level 3 (Moderator)' },
+                { value: '2', label: 'Level 2 (Commands)' },
+                { value: '1', label: 'Level 1 (Spawn)' },
+              ]}
+              className="px-2.5 py-1.5 rounded-lg text-xs min-w-[168px]"
+            />
           )}
           {(subTab === 'bans' || subTab === 'ban_ips') && (
             <input

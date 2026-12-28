@@ -30,6 +30,8 @@ CURSEFORGE_MINECRAFT_GAME_ID = 432
 CURSEFORGE_CLASS_MODS = 6
 CURSEFORGE_CLASS_MODPACKS = 4471
 CURSEFORGE_CLASS_PLUGINS = 5
+CURSEFORGE_CLASS_WORLDS = 17
+CURSEFORGE_CLASS_DATAPACKS = 6945
 
 CURSEFORGE_LOADER_MAP = {
     "forge": 1,
@@ -993,9 +995,13 @@ async def search_modrinth(
     offset: int = 0,
 ) -> dict[str, Any]:
     facets: list[list[str]] = []
-    if project_type in ("mod", "modpack", "plugin"):
+    if project_type in ("mod", "modpack", "plugin", "datapack"):
         facets.append([f"project_type:{project_type}"])
-    if loader and loader != "vanilla":
+    elif project_type == "world":
+        # Modrinth hosts world-generation datapacks (Terralith, Tectonic, Incendium, etc.)
+        facets.append(["project_type:datapack"])
+        facets.append(["categories:worldgen"])
+    if loader and loader != "vanilla" and project_type not in ("datapack", "world"):
         if project_type == "plugin" or loader in ("paper", "crossplay"):
             facets.append(["categories:paper", "categories:spigot", "categories:bukkit", "categories:purpur"])
         else:
@@ -1123,11 +1129,23 @@ async def install_modrinth_mod(
     mc_version: str,
     project_id: str,
     version_id: str | None = None,
+    project_type: str = "mod",
     install_dependencies: bool = True,
     filter_client_mods: bool = True,
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> dict[str, Any]:
-    folder = get_content_folder(server_dir, loader)
+    is_datapack = project_type in ("datapack", "world")
+    if is_datapack:
+        from .server_properties import read_server_properties
+
+        props, _ = read_server_properties(server_dir)
+        level_name = (props.get("level-name", "world") or "world").strip()
+        folder = safe_resolve_child(server_dir, f"{level_name}/datapacks")
+        folder.mkdir(parents=True, exist_ok=True)
+    else:
+        level_name = "world"
+        folder = get_content_folder(server_dir, loader)
+
     project_id = validate_url_segment(project_id, "project_id")
     if version_id:
         version_id = validate_url_segment(version_id, "version_id")
@@ -1136,32 +1154,43 @@ async def install_modrinth_mod(
     async with httpx.AsyncClient(timeout=90.0, follow_redirects=True, headers=headers) as client:
         # Fetch project side metadata upfront so we cache it immediately
         proj_env, proj_reason = "unknown", ""
-        try:
-            pr = await client.get(f"{MODRINTH_API}/project/{project_id}")
-            if pr.status_code == 200:
-                pdata = pr.json()
-                proj_env, proj_reason = _classify_modrinth_sides(
-                    pdata.get("client_side"), pdata.get("server_side")
-                )
-        except Exception:
-            pass
+        if not is_datapack:
+            try:
+                pr = await client.get(f"{MODRINTH_API}/project/{project_id}")
+                if pr.status_code == 200:
+                    pdata = pr.json()
+                    proj_env, proj_reason = _classify_modrinth_sides(
+                        pdata.get("client_side"), pdata.get("server_side")
+                    )
+            except Exception:
+                pass
 
         if version_id:
             resp = await client.get(f"{MODRINTH_API}/version/{version_id}")
             resp.raise_for_status()
             ver = resp.json()
         else:
-            versions = await get_modrinth_versions(project_id, loader=loader, mc_version=mc_version)
+            query_loader = "datapack" if is_datapack else loader
+            versions = await get_modrinth_versions(project_id, loader=query_loader, mc_version=mc_version)
+            if not versions and is_datapack:
+                versions = await get_modrinth_versions(project_id, loader="datapack", mc_version=None)
             if not versions:
                 raise RuntimeError(
-                    f"No compatible Modrinth version found for {loader} / MC {mc_version}."
+                    f"No compatible Modrinth version found for {query_loader} / MC {mc_version}."
                 )
             resp = await client.get(f"{MODRINTH_API}/version/{versions[0]['id']}")
             resp.raise_for_status()
             ver = resp.json()
 
         files = ver.get("files", [])
-        primary = next((f for f in files if f.get("primary")), files[0] if files else None)
+        if is_datapack:
+            primary = (
+                next((f for f in files if f.get("primary") and str(f.get("filename", "")).lower().endswith(".zip")), None)
+                or next((f for f in files if str(f.get("filename", "")).lower().endswith(".zip")), None)
+                or next((f for f in files if f.get("primary")), files[0] if files else None)
+            )
+        else:
+            primary = next((f for f in files if f.get("primary")), files[0] if files else None)
         if not primary:
             raise RuntimeError("Selected Modrinth version has no downloadable files.")
 
@@ -1204,6 +1233,15 @@ async def install_modrinth_mod(
             await asyncio.to_thread(verify_file_hash, dest, primary_hashes["sha512"], "sha512")
         elif primary_hashes.get("sha1"):
             await asyncio.to_thread(verify_file_hash, dest, primary_hashes["sha1"], "sha1")
+
+        if is_datapack:
+            if progress_cb:
+                progress_cb(100.0, f"Installed datapack {filename} into {level_name}/datapacks/")
+            return {
+                "installed": [filename],
+                "datapack": True,
+                "folder": f"{level_name}/datapacks",
+            }
 
         # Record Modrinth side info in cache
         if proj_env in ("client_only", "server_only", "both"):
@@ -1909,6 +1947,10 @@ async def search_curseforge(
         class_id = CURSEFORGE_CLASS_MODPACKS
     elif project_type == "plugin":
         class_id = CURSEFORGE_CLASS_PLUGINS
+    elif project_type == "world":
+        class_id = CURSEFORGE_CLASS_WORLDS
+    elif project_type == "datapack":
+        class_id = CURSEFORGE_CLASS_DATAPACKS
 
     safe_page_size = max(1, min(50, limit))
     safe_index = max(0, min(10000 - safe_page_size, offset))
@@ -1923,7 +1965,7 @@ async def search_curseforge(
     }
     if mc_version:
         params["gameVersion"] = mc_version
-    if loader and loader in CURSEFORGE_LOADER_MAP and project_type != "plugin":
+    if loader and loader in CURSEFORGE_LOADER_MAP and project_type not in ("plugin", "datapack", "world"):
         params["modLoaderType"] = CURSEFORGE_LOADER_MAP[loader]
 
     headers = {"x-api-key": api_key, "User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -1972,6 +2014,7 @@ async def install_curseforge_mod(
     mc_version: str,
     mod_id: int,
     file_id: int | None = None,
+    project_type: str = "mod",
     filter_client_mods: bool = True,
     progress_cb: Callable[[float, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -1980,7 +2023,18 @@ async def install_curseforge_mod(
         raise ValueError("CurseForge API key is required in Settings.")
 
     headers = {"x-api-key": api_key, "User-Agent": USER_AGENT, "Accept": "application/json"}
-    folder = get_content_folder(server_dir, loader)
+    is_datapack = project_type == "datapack"
+    is_world = project_type == "world"
+    if is_datapack:
+        from .server_properties import read_server_properties
+
+        props, _ = read_server_properties(server_dir)
+        level_name = (props.get("level-name", "world") or "world").strip()
+        folder = safe_resolve_child(server_dir, f"{level_name}/datapacks")
+        folder.mkdir(parents=True, exist_ok=True)
+    else:
+        level_name = "world"
+        folder = get_content_folder(server_dir, loader)
 
     async with httpx.AsyncClient(timeout=90.0, follow_redirects=True, headers=headers) as client:
         if file_id:
@@ -1989,11 +2043,15 @@ async def install_curseforge_mod(
             finfo = resp.json()["data"]
         else:
             params: dict[str, Any] = {"gameVersion": mc_version, "pageSize": 10}
-            if loader in CURSEFORGE_LOADER_MAP:
+            if loader in CURSEFORGE_LOADER_MAP and not is_datapack and not is_world:
                 params["modLoaderType"] = CURSEFORGE_LOADER_MAP[loader]
             resp = await client.get(f"{CURSEFORGE_API}/mods/{mod_id}/files", params=params)
             resp.raise_for_status()
             files = resp.json().get("data", [])
+            if not files and (is_datapack or is_world):
+                resp2 = await client.get(f"{CURSEFORGE_API}/mods/{mod_id}/files", params={"pageSize": 10})
+                if resp2.status_code == 200:
+                    files = resp2.json().get("data", [])
             if not files:
                 raise RuntimeError(f"No compatible CurseForge files found for MC {mc_version} / {loader}")
             finfo = files[0]
@@ -2004,6 +2062,33 @@ async def install_curseforge_mod(
             fid = str(finfo["id"])
             dl_url = f"https://edge.forgecdn.net/files/{fid[:4]}/{int(fid[4:])}/{fname}"
         safe_url = validate_download_url(dl_url)
+
+        if is_world and fname.lower().endswith(".zip"):
+            from .file_world_manager import install_uploaded_world_zip
+
+            tmp_zip = server_dir / f".tmp_world_{fname}"
+            if progress_cb:
+                progress_cb(12.0, f"Downloading CurseForge world {fname}...")
+            async with client.stream("GET", safe_url, headers={"User-Agent": USER_AGENT}) as r:
+                r.raise_for_status()
+                with tmp_zip.open("wb") as fh:
+                    async for chunk in r.aiter_bytes(131072):
+                        fh.write(chunk)
+            try:
+                return await install_uploaded_world_zip(server_dir, tmp_zip, progress_cb=progress_cb)
+            finally:
+                tmp_zip.unlink(missing_ok=True)
+
+        if is_datapack:
+            dest = safe_resolve_child(folder, fname)
+            if progress_cb:
+                progress_cb(30.0, f"Downloading datapack {fname}...")
+            async with client.stream("GET", safe_url, headers={"User-Agent": USER_AGENT}) as r:
+                r.raise_for_status()
+                with dest.open("wb") as fh:
+                    async for chunk in r.aiter_bytes(131072):
+                        fh.write(chunk)
+            return {"installed": [fname], "datapack": True, "folder": f"{level_name}/datapacks"}
 
         if fname.lower().endswith(".zip"):
             tmp_zip = server_dir / f".tmp_{fname}"

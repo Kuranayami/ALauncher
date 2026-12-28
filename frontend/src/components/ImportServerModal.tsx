@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, formatBytes } from '../api';
 import type { LoaderType, ServerInspectResult, ServerRecord } from '../types';
 import { LOADER_META, LoaderBadge } from './badges';
+import { CustomSelect } from './CustomSelect';
 import { ModalShell } from './ModalShell';
 
 interface ImportServerModalProps {
@@ -87,8 +88,15 @@ export function ImportServerModal({ open, onClose, onImported }: ImportServerMod
     setPickingFolder(true);
     setError(null);
     try {
-      const res = await api.pickFolder();
-      if (res.path) {
+      // On Linux desktop app, native GTK3 FileChooserDialog runs directly inside the app window process
+      const res = window.pywebview?.api?.pick_folder
+        ? await window.pywebview.api.pick_folder()
+        : await api.pickFolder();
+      if (res?.error) {
+        setError(res.error);
+        return;
+      }
+      if (res?.path) {
         setFolderPath(res.path);
         await inspectFolder(res.path);
       }
@@ -254,7 +262,7 @@ export function ImportServerModal({ open, onClose, onImported }: ImportServerMod
                       inspectFolder(folderPath);
                     }
                   }}
-                  placeholder="C:\Users\you\Desktop\MyMinecraftServer"
+                  placeholder="C:\Users\you\Desktop\MyServer or /home/you/MyServer"
                   className="input-field flex-1 px-3 py-2 rounded-lg text-xs font-mono"
                 />
                 <button
@@ -438,17 +446,13 @@ export function ImportServerModal({ open, onClose, onImported }: ImportServerMod
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs text-[#969ba6] mb-1">Engine</label>
-                  <select
+                  <CustomSelect
                     value={loader}
-                    onChange={(e) => setLoader(e.target.value as LoaderType)}
-                    className="input-field w-full px-2.5 py-2 rounded-lg text-xs"
-                  >
-                    {LOADERS.map((l) => (
-                      <option key={l} value={l}>
-                        {LOADER_META[l].label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setLoader(val as LoaderType)}
+                    options={LOADERS.map((l) => ({ value: l, label: LOADER_META[l].label }))}
+                    className="w-full px-2.5 py-2 rounded-lg text-xs"
+                    ariaLabel="Server engine"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs text-[#969ba6] mb-1">MC version</label>

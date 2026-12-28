@@ -21,12 +21,15 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, formatCompactNumber } from '../api';
 import type { BrowseHit, ModrinthVersion, ServerRecord } from '../types';
+import { CustomSelect } from './CustomSelect';
 import { ModalShell } from './ModalShell';
 import { ModSideBadge, SpringToggle } from './badges';
 
+export type HubContentType = 'modpack' | 'mod' | 'plugin' | 'datapack' | 'world';
+
 export interface ContentHubFilterState {
   source: 'modrinth' | 'curseforge';
-  contentType: 'modpack' | 'mod' | 'plugin';
+  contentType: HubContentType;
   targetServerId: string;
   loader: string;
   mcVersion: string;
@@ -170,6 +173,8 @@ export function ContentHubFiltersPanel({
                 { id: 'modpack', label: 'Modpack' },
                 { id: 'mod', label: 'Mod' },
                 { id: 'plugin', label: 'Plugin' },
+                { id: 'datapack', label: 'Datapack' },
+                { id: 'world', label: 'World' },
               ] as const
             ).map((ct) => {
               const active = filters.contentType === ct.id;
@@ -218,18 +223,19 @@ export function ContentHubFiltersPanel({
           <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
             Target Server
           </div>
-          <select
+          <CustomSelect
             value={filters.targetServerId}
-            onChange={(e) => onChange({ targetServerId: e.target.value })}
-            className="input-field w-full px-2.5 py-2 rounded-lg text-xs"
-          >
-            <option value="">Browse All (no target)</option>
-            {servers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.loader} {s.mc_version})
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ targetServerId: v })}
+            ariaLabel="Target server"
+            options={[
+              { value: '', label: 'Browse All (no target)' },
+              ...servers.map((s) => ({
+                value: s.id,
+                label: `${s.name} (${s.loader} ${s.mc_version})`,
+              })),
+            ]}
+            className="w-full px-2.5 py-2 rounded-lg text-xs"
+          />
         </div>
 
         {/* GAME VERSION */}
@@ -237,55 +243,56 @@ export function ContentHubFiltersPanel({
           <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
             Game Version
           </div>
-          <select
+          <CustomSelect
             value={
               targetServer && filters.contentType !== 'modpack'
                 ? targetServer.mc_version
                 : filters.mcVersion
             }
             disabled={Boolean(targetServer && filters.contentType !== 'modpack')}
-            onChange={(e) => onChange({ mcVersion: e.target.value })}
-            className="input-field w-full px-2.5 py-2 rounded-lg text-xs font-mono disabled:opacity-60"
-          >
-            <option value="">Any Version</option>
-            {MC_VERSION_CHOICES.filter(Boolean).map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onChange({ mcVersion: v })}
+            mono
+            ariaLabel="Game version"
+            options={[
+              { value: '', label: 'Any Version' },
+              ...MC_VERSION_CHOICES.filter(Boolean).map((v) => ({ value: v, label: v })),
+            ]}
+            className="w-full px-2.5 py-2 rounded-lg text-xs"
+          />
         </div>
 
-        {/* MOD LOADERS */}
-        <div className="space-y-2">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Mod Loaders
+        {/* MOD LOADERS (not needed for loader-agnostic Datapacks & Worlds) */}
+        {filters.contentType !== 'datapack' && filters.contentType !== 'world' && (
+          <div className="space-y-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Mod Loaders
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {LOADER_CHOICES.map((ldr) => {
+                const effLoader =
+                  targetServer && filters.contentType !== 'modpack'
+                    ? targetServer.loader
+                    : filters.loader;
+                const active = effLoader === ldr.id;
+                return (
+                  <button
+                    key={ldr.id}
+                    type="button"
+                    disabled={Boolean(targetServer && filters.contentType !== 'modpack')}
+                    onClick={() => onChange({ loader: active ? '' : ldr.id })}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition text-left cursor-pointer disabled:opacity-60 ${
+                      active
+                        ? 'accent-pill'
+                        : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {ldr.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {LOADER_CHOICES.map((ldr) => {
-              const effLoader =
-                targetServer && filters.contentType !== 'modpack'
-                  ? targetServer.loader
-                  : filters.loader;
-              const active = effLoader === ldr.id;
-              return (
-                <button
-                  key={ldr.id}
-                  type="button"
-                  disabled={Boolean(targetServer && filters.contentType !== 'modpack')}
-                  onClick={() => onChange({ loader: active ? '' : ldr.id })}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition text-left cursor-pointer disabled:opacity-60 ${
-                    active
-                      ? 'accent-pill'
-                      : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {ldr.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        )}
 
         {/* CATEGORIES */}
         {filters.source === 'modrinth' && (
@@ -393,12 +400,15 @@ export function ContentHubView({
   }, [externalSearchQuery, onClearExternalQuery]);
 
   const targetServer = servers.find((s) => s.id === filters.targetServerId) || null;
-  const effectiveLoader =
-    filters.contentType === 'modpack'
-      ? filters.loader
-      : targetServer
-      ? targetServer.loader
-      : filters.loader;
+  const isWorldOrDatapack =
+    filters.contentType === 'datapack' || filters.contentType === 'world';
+  const effectiveLoader = isWorldOrDatapack
+    ? ''
+    : filters.contentType === 'modpack'
+    ? filters.loader
+    : targetServer
+    ? targetServer.loader
+    : filters.loader;
   const effectiveMcVersion =
     filters.contentType === 'modpack'
       ? filters.mcVersion
@@ -522,10 +532,20 @@ export function ContentHubView({
           project_type: filters.contentType,
         });
       } else {
-        await api.installCurseForge(targetServer.id, { mod_id: Number(hit.id) });
+        await api.installCurseForge(targetServer.id, {
+          mod_id: Number(hit.id),
+          project_type: filters.contentType,
+        });
       }
       onTasksStarted();
-      onNotify(`Installing "${hit.title}" to ${targetServer.name}...`, 'success');
+      const targetNote =
+        filters.contentType === 'datapack' ||
+        (filters.contentType === 'world' && hit.source === 'modrinth')
+          ? `Installing datapack "${hit.title}" into ${targetServer.name}'s world/datapacks/...`
+          : filters.contentType === 'world'
+          ? `Installing world "${hit.title}" to ${targetServer.name}...`
+          : `Installing "${hit.title}" to ${targetServer.name}...`;
+      onNotify(targetNote, 'success');
       setVersionTarget(null);
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -541,7 +561,7 @@ export function ContentHubView({
     try {
       const vers = await api.getModrinthVersions(
         hit.id,
-        effectiveLoader || undefined,
+        isWorldOrDatapack ? 'datapack' : effectiveLoader || undefined,
         effectiveMcVersion || undefined
       );
       setVersionList(vers);
@@ -582,6 +602,10 @@ export function ContentHubView({
       ? 'Modpack'
       : filters.contentType === 'plugin'
       ? 'Plugin'
+      : filters.contentType === 'datapack'
+      ? 'Datapack'
+      : filters.contentType === 'world'
+      ? 'World'
       : 'Mod';
 
   return (
@@ -592,7 +616,7 @@ export function ContentHubView({
           Content Hub
         </h1>
         <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-          Find and install modpacks, server mods, and plugins from Modrinth &amp; CurseForge
+          Find and install modpacks, server mods, plugins, datapacks, and worlds from Modrinth &amp; CurseForge
         </p>
       </div>
 
@@ -603,14 +627,31 @@ export function ContentHubView({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search modpacks, mods, plugins..."
+          placeholder="Search modpacks, mods, plugins, datapacks, worlds..."
           className="input-field w-full pl-11 pr-4 py-3 rounded-xl text-sm"
         />
       </div>
 
+      {filters.contentType === 'world' && filters.source === 'modrinth' && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Showing Modrinth <strong>World-Gen Datapacks</strong> (Terralith, Tectonic, Incendium, etc.) — installs directly into <code className="font-mono">world/datapacks/</code>. Switch to <strong>CurseForge</strong> for full adventure/survival map <code className="font-mono">.zip</code> worlds.
+          </span>
+          {curseforgeConfigured && (
+            <button
+              type="button"
+              onClick={() => onChangeFilters({ source: 'curseforge' })}
+              className="text-[11px] font-semibold accent-text hover:underline cursor-pointer shrink-0"
+            >
+              Switch to CurseForge Worlds
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Compact inline mobile/tablet filters when right panel is hidden (<xl) */}
       <div className="xl:hidden flex flex-wrap items-center gap-2">
-        {(['modpack', 'mod', 'plugin'] as const).map((t) => (
+        {(['modpack', 'mod', 'plugin', 'datapack', 'world'] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -655,17 +696,19 @@ export function ContentHubView({
         </div>
 
         <div className="flex items-center gap-2">
-          <select
+          <CustomSelect
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
+            onChange={setSort}
             disabled={filters.source === 'curseforge'}
-            className="input-field px-3 py-1.5 rounded-lg text-xs disabled:opacity-50"
-          >
-            <option value="downloads">↓ Downloads</option>
-            <option value="relevance">Relevance</option>
-            <option value="updated">Recently Updated</option>
-            <option value="newest">Newest</option>
-          </select>
+            ariaLabel="Sort results"
+            options={[
+              { value: 'downloads', label: '↓ Downloads' },
+              { value: 'relevance', label: 'Relevance' },
+              { value: 'updated', label: 'Recently Updated' },
+              { value: 'newest', label: 'Newest' },
+            ]}
+            className="px-3 py-1.5 rounded-lg text-xs min-w-[148px]"
+          />
 
           <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-chip)] border border-[var(--border-subtle)]">
             <button

@@ -9,6 +9,7 @@ import type {
   ServerRecord,
 } from '../../types';
 import { SpringToggle } from '../badges';
+import { CustomSelect } from '../CustomSelect';
 import { MotdIconDesigner } from './MotdIconDesigner';
 
 interface PropertiesTabProps {
@@ -297,31 +298,35 @@ export function PropertiesTab({
             <label className="block text-xs text-[var(--text-secondary)] mb-1">
               Java runtime (needs Java {server.required_java})
             </label>
-            <select
+            <CustomSelect
               value={javaPath}
-              onChange={(e) => setJavaPath(e.target.value)}
-              className="input-field w-full px-3 py-2 rounded-lg text-xs font-mono"
-            >
-              <option value="">Auto-select best Java {server.required_java}</option>
-              {javaInstallations.map((j) => (
-                <option key={j.path} value={j.path}>
-                  Java {j.major} ({j.version} — {j.vendor}) [{j.source}]
-                </option>
-              ))}
-            </select>
+              onChange={setJavaPath}
+              mono
+              ariaLabel="Java runtime"
+              options={[
+                { value: '', label: `Auto-select best Java ${server.required_java}` },
+                ...javaInstallations.map((j) => ({
+                  value: j.path,
+                  label: `Java ${j.major} (${j.version} — ${j.vendor}) [${j.source}]`,
+                })),
+              ]}
+              className="w-full px-3 py-2 rounded-lg text-xs"
+            />
           </div>
           <div>
             <label className="block text-xs text-[var(--text-secondary)] mb-1">JVM flags preset</label>
-            <select
+            <CustomSelect
               value={jvmPreset}
-              onChange={(e) => setJvmPreset(e.target.value as JvmPreset)}
-              className="input-field w-full px-3 py-2 rounded-lg text-xs"
-            >
-              <option value="aikar">Aikar&apos;s flags (recommended)</option>
-              <option value="g1gc">Balanced G1GC</option>
-              <option value="default">Standard defaults</option>
-              <option value="custom">Custom only</option>
-            </select>
+              onChange={(v) => setJvmPreset(v as JvmPreset)}
+              ariaLabel="JVM flags preset"
+              options={[
+                { value: 'aikar', label: "Aikar's flags (recommended)" },
+                { value: 'g1gc', label: 'Balanced G1GC' },
+                { value: 'default', label: 'Standard defaults' },
+                { value: 'custom', label: 'Custom only' },
+              ]}
+              className="w-full px-3 py-2 rounded-lg text-xs"
+            />
           </div>
         </div>
 
@@ -436,19 +441,18 @@ export function PropertiesTab({
                       >
                         <label className="block text-xs font-semibold text-[var(--text-primary)]">{field.label}</label>
                         <p className="text-[11px] text-[var(--text-muted)] mb-2">{field.description}</p>
-                        <select
+                        <CustomSelect
                           value={val}
-                          onChange={(e) =>
-                            setPropsState((prev) => ({ ...prev, [field.key]: e.target.value }))
+                          onChange={(nextVal) =>
+                            setPropsState((prev) => ({ ...prev, [field.key]: nextVal }))
                           }
-                          className="input-field w-full px-2.5 py-1.5 rounded-lg text-xs"
-                        >
-                          {(field.options || []).map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
+                          ariaLabel={field.label}
+                          options={(field.options || []).map((opt) => ({
+                            value: opt,
+                            label: opt,
+                          }))}
+                          className="w-full px-2.5 py-1.5 rounded-lg text-xs"
+                        />
                       </div>
                     );
                   }

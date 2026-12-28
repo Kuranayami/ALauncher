@@ -22,7 +22,16 @@ from backend.file_world_manager import (
     write_server_text_file,
 )
 from backend.main import app
+from backend.remote_share import (
+    REMOTE_SESSION_COOKIE,
+    RemoteShareManager,
+    is_cloudflare_or_proxied_request,
+    is_remote_request_blocked_route,
+    remote_share_manager,
+    validate_friend_invite_url,
+)
 from backend.security import (
+    clean_subprocess_env,
     safe_extract_zip_member,
     sanitize_bat_title,
     sanitize_single_line,
@@ -219,6 +228,176 @@ class SecurityAndFeatureTests(unittest.TestCase):
             self.assertIn("client_only_mod", ids)
             self.assertIn("wrong_java_version", ids)
             self.assertIn("port_in_use", ids)
+
+    def test_remote_url_validation_and_proxy_detection(self) -> None:
+        good = "https://cool-server-123.trycloudflare.com/?invite=abc123"
+        self.assertEqual(validate_friend_invite_url(good), good)
+        for bad in (
+            "",
+            "http://cool-server-123.trycloudflare.com/?invite=abc",
+            "https://evil.example/?invite=abc",
+            "https://trycloudflare.com.evil.example/?invite=abc",
+            "javascript:alert(1)",
+        ):
+            with self.assertRaises(ValueError):
+                validate_friend_invite_url(bad)
+
+        self.assertTrue(is_cloudflare_or_proxied_request({"host": "abc.trycloudflare.com"}))
+        self.assertTrue(
+            is_cloudflare_or_proxied_request({"host": "127.0.0.1:8765", "cf-connecting-ip": "1.2.3.4"})
+        )
+        self.assertTrue(
+            is_cloudflare_or_proxied_request({"host": "127.0.0.1:8765", "x-forwarded-for": "1.2.3.4"})
+        )
+        self.assertFalse(is_cloudflare_or_proxied_request({"host": "127.0.0.1:8765"}))
+
+    def test_remote_share_middleware_auth_and_permissions(self) -> None:
+        # 1. When offline, any proxied request is blocked (403) even with spoofed Host: 127.0.0.1
+        r_offline = self.client.get(
+            "/api/system/info",
+            headers={"Host": "127.0.0.1:8765", "CF-Connecting-IP": "1.2.3.4"},
+        )
+        self.assertEqual(r_offline.status_code, 403)
+
+        # Simulate an active Cloudflare Quick Tunnel session safely without spawning cloudflared
+        orig_is_running = remote_share_manager.is_running
+        orig_host = remote_share_manager._public_host
+        orig_url = remote_share_manager._public_url
+        orig_token = remote_share_manager._invite_token
+        orig_safe = remote_share_manager._safe_mode
+        orig_sessions = dict(remote_share_manager._sessions)
+        orig_failures = dict(remote_share_manager._auth_failures)
+
+        try:
+            remote_share_manager.is_running = lambda: True  # type: ignore[method-assign]
+            remote_share_manager._public_host = "demo-room.trycloudflare.com"
+            remote_share_manager._public_url = "https://demo-room.trycloudflare.com"
+            remote_share_manager._invite_token = "secret-invite-token-xyz"
+            remote_share_manager._safe_mode = True
+            remote_share_manager._sessions = {}
+            remote_share_manager._auth_failures = {}
+
+            remote_headers = {
+                "Host": "demo-room.trycloudflare.com",
+                "CF-Connecting-IP": "203.0.113.10",
+            }
+
+            # 2. Host spoofing over Cloudflare proxy still fails
+            r_spoof = self.client.get(
+                "/api/servers",
+                headers={"Host": "127.0.0.1:8765", "CF-Connecting-IP": "203.0.113.10"},
+            )
+            self.assertEqual(r_spoof.status_code, 403)
+
+            # 3. Unauthenticated remote API call -> 401
+            r_unauth = self.client.get("/api/servers", headers=remote_headers)
+            self.assertEqual(r_unauth.status_code, 401)
+
+            # 4. Invalid ?invite= redirects and strips query param
+            r_bad_invite = self.client.get(
+                "/?invite=wrong",
+                headers=remote_headers,
+                follow_redirects=False,
+            )
+            self.assertEqual(r_bad_invite.status_code, 302)
+            self.assertEqual(r_bad_invite.headers.get("location"), "/?remote_error=invalid_invite")
+
+            # 5. Valid ?invite= sets HttpOnly + Secure + SameSite=Lax cookie and redirects to /
+            r_ok_invite = self.client.get(
+                "/?invite=secret-invite-token-xyz",
+                headers=remote_headers,
+                follow_redirects=False,
+            )
+            self.assertEqual(r_ok_invite.status_code, 302)
+            self.assertEqual(r_ok_invite.headers.get("location"), "/")
+            set_cookie = r_ok_invite.headers.get("set-cookie", "")
+            self.assertIn(f"{REMOTE_SESSION_COOKIE}=", set_cookie)
+            self.assertIn("HttpOnly", set_cookie)
+            self.assertIn("Secure", set_cookie)
+            self.assertIn("samesite=lax", set_cookie.lower())
+
+            cookie_val = r_ok_invite.cookies.get(REMOTE_SESSION_COOKIE)
+            self.assertTrue(cookie_val)
+            authed_headers = {**remote_headers, "Cookie": f"{REMOTE_SESSION_COOKIE}={cookie_val}"}
+
+            # 6. Cross-origin state-changing request over remote tunnel is blocked
+            r_csrf = self.client.post(
+                "/api/servers/demo/start",
+                headers={**authed_headers, "Origin": "https://evil.example"},
+            )
+            self.assertEqual(r_csrf.status_code, 403)
+
+            # 7. Allowed read endpoint succeeds with valid cookie
+            r_session = self.client.get("/api/remote/session", headers=authed_headers)
+            self.assertEqual(r_session.status_code, 200)
+            self.assertTrue(r_session.json().get("is_remote"))
+            self.assertTrue(r_session.json().get("authenticated"))
+
+            r_list = self.client.get("/api/servers", headers=authed_headers)
+            self.assertEqual(r_list.status_code, 200)
+
+            # 8. Host-only endpoints always blocked even when authenticated
+            for path, method in (
+                ("/api/system/shutdown", "POST"),
+                ("/api/settings", "GET"),
+                ("/api/servers/import/folder", "POST"),
+                ("/api/remote/status", "GET"),
+            ):
+                r_blk = self.client.request(method, path, headers=authed_headers)
+                self.assertEqual(r_blk.status_code, 403, f"Expected 403 for {method} {path}")
+
+            # 9. Safe Co-Admin blocks destructive routes when ON, allows past middleware when OFF
+            for path, method in (
+                ("/api/servers/test-srv", "DELETE"),
+                ("/api/servers/test-srv/files", "DELETE"),
+                ("/api/servers/test-srv/worlds/reset", "POST"),
+                ("/api/servers/test-srv/backups/b.zip/restore", "POST"),
+            ):
+                self.assertIsNotNone(is_remote_request_blocked_route(method, path, safe_mode=True))
+                self.assertIsNone(is_remote_request_blocked_route(method, path, safe_mode=False))
+
+            # 10. Rate limit triggers after repeated bad invites
+            mgr = RemoteShareManager()
+            mgr.is_running = lambda: True  # type: ignore[method-assign]
+            mgr._invite_token = "real-token"
+            for _ in range(10):
+                sid, err = mgr.redeem_invite_token("bad", "198.51.100.7", "UA")
+                self.assertIsNone(sid)
+                self.assertIsNotNone(err)
+            sid, err = mgr.redeem_invite_token("real-token", "198.51.100.7", "UA")
+            self.assertIsNone(sid)
+            self.assertIn("Too many invalid attempts", err or "")
+        finally:
+            remote_share_manager.is_running = orig_is_running  # type: ignore[method-assign]
+            remote_share_manager._public_host = orig_host
+            remote_share_manager._public_url = orig_url
+            remote_share_manager._invite_token = orig_token
+            remote_share_manager._safe_mode = orig_safe
+            remote_share_manager._sessions = orig_sessions
+            remote_share_manager._auth_failures = orig_failures
+
+    def test_clean_subprocess_env_scrubs_pyinstaller_linux_ld_path(self) -> None:
+        from unittest import mock
+
+        with mock.patch("backend.security.platform.system", return_value="Linux"):
+            with mock.patch.dict(
+                os.environ,
+                {"LD_LIBRARY_PATH": "/tmp/_MEIabc123", "PATH": "/usr/bin"},
+                clear=True,
+            ):
+                env = clean_subprocess_env()
+                self.assertNotIn("LD_LIBRARY_PATH", env)
+
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "LD_LIBRARY_PATH": "/tmp/_MEIabc123",
+                    "LD_LIBRARY_PATH_ORIG": "/usr/lib/custom",
+                },
+                clear=True,
+            ):
+                env2 = clean_subprocess_env()
+                self.assertEqual(env2.get("LD_LIBRARY_PATH"), "/usr/lib/custom")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ import {
   Square,
   Upload,
 } from 'lucide-react';
+import { CustomSelect } from './CustomSelect';
 import { useState } from 'react';
 import { formatUptime } from '../api';
 import type { ServerRecord } from '../types';
@@ -124,15 +125,17 @@ export function LibraryView({
             <span>From Modpack</span>
           </button>
 
-          <select
+          <CustomSelect
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'recent' | 'name' | 'running')}
-            className="input-field px-3 py-1.5 rounded-lg text-xs"
-          >
-            <option value="recent">Recently Created</option>
-            <option value="running">Running First</option>
-            <option value="name">Name (A–Z)</option>
-          </select>
+            onChange={(v) => setSortBy(v as 'recent' | 'name' | 'running')}
+            ariaLabel="Sort servers"
+            options={[
+              { value: 'recent', label: 'Recently Created' },
+              { value: 'running', label: 'Running First' },
+              { value: 'name', label: 'Name (A–Z)' },
+            ]}
+            className="px-3 py-1.5 rounded-lg text-xs min-w-[148px]"
+          />
 
           <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-chip)] border border-[var(--border-subtle)]">
             <button

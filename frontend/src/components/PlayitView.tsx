@@ -20,14 +20,19 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { api, formatBytes } from '../api';
-import type { PlayitStatus, ServerRecord } from '../types';
+import type { PlayitStatus, RemoteShareStatus, ServerRecord } from '../types';
 import { ConfirmModal } from './ConfirmModal';
 import { EngineEmblem } from './EngineArt';
+import { RemoteSharePanel } from './RemoteSharePanel';
 
 interface PlayitViewProps {
   status: PlayitStatus | null;
+  remoteStatus: RemoteShareStatus | null;
+  isDesktopApp: boolean;
+  isRemoteSession: boolean;
   servers: ServerRecord[];
   onStatusChange: (next: PlayitStatus) => void;
+  onRemoteStatusChange: (next: RemoteShareStatus) => void;
   onSelectServer: (id: string) => void;
   onStartServer: (id: string) => void;
   onTasksStarted: () => void;
@@ -36,13 +41,18 @@ interface PlayitViewProps {
 
 export function PlayitView({
   status,
+  remoteStatus,
+  isDesktopApp,
+  isRemoteSession,
   servers,
   onStatusChange,
+  onRemoteStatusChange,
   onSelectServer,
   onStartServer,
   onTasksStarted,
   onNotify,
 }: PlayitViewProps) {
+  const [subTab, setSubTab] = useState<'game' | 'share'>('game');
   const [busy, setBusy] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showLogs, setShowLogs] = useState(false);
@@ -185,7 +195,54 @@ export function PlayitView({
 
   return (
     <div className="w-full space-y-6">
-      {/* Header */}
+      {/* Mode Switcher: Game Tunnel (playit.gg) vs Share Control (Cloudflare) */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex p-1 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setSubTab('game')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg transition cursor-pointer ${
+              subTab === 'game'
+                ? 'accent-pill'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Game Tunnel (playit.gg)</span>
+            {running && phase === 'running' && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('share')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg transition cursor-pointer ${
+              subTab === 'share'
+                ? 'accent-pill'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            <span>Share Control (Cloudflare)</span>
+            {remoteStatus?.running && remoteStatus?.public_url && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {subTab === 'share' ? (
+        <RemoteSharePanel
+          status={remoteStatus}
+          isDesktopApp={isDesktopApp}
+          isRemoteSession={isRemoteSession}
+          onStatusChange={onRemoteStatusChange}
+          onTasksStarted={onTasksStarted}
+          onNotify={onNotify}
+        />
+      ) : (
+        <>
+          {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
         <div>
           <div className="flex items-center gap-2.5">
@@ -752,6 +809,8 @@ export function PlayitView({
         onConfirm={handleConfirmReset}
         onCancel={() => setConfirmReset(false)}
       />
+        </>
+      )}
     </div>
   );
 }

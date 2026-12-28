@@ -51,7 +51,7 @@ class PropertiesUpdateRequest(BaseModel):
 class ModrinthInstallRequest(BaseModel):
     project_id: str
     version_id: str | None = None
-    project_type: Literal["mod", "modpack", "plugin"] = "mod"
+    project_type: Literal["mod", "modpack", "plugin", "datapack", "world"] = "mod"
 
 
 class CreateServerFromModpackRequest(BaseModel):
@@ -77,6 +77,7 @@ class ModClientFilterActionRequest(BaseModel):
 class CurseForgeInstallRequest(BaseModel):
     mod_id: int
     file_id: int | None = None
+    project_type: Literal["mod", "modpack", "plugin", "datapack", "world"] = "mod"
 
 
 class PlayerActionRequest(BaseModel):
@@ -168,6 +169,18 @@ class EngineUpdateRequest(BaseModel):
 
 class DiscordTestRequest(BaseModel):
     webhook_url: str | None = None
+
+
+class RemoteShareStartRequest(BaseModel):
+    safe_mode: bool = True
+
+
+class RemoteSafeModeRequest(BaseModel):
+    safe_mode: bool = True
+
+
+class RemoteAuthRequest(BaseModel):
+    token: str = Field(..., min_length=1, max_length=512)
 
 
 class TaskSnapshot(BaseModel):

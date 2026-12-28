@@ -1,14 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
 import sys
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 IS_WINDOWS = sys.platform == "win32"
 IS_LINUX = sys.platform.startswith("linux")
 
-# Collect pywebview runtime data/DLLs cleanly
+# Collect pywebview runtime data/DLLs and certifi CA bundle cleanly
 wv_datas, wv_binaries, wv_hidden = collect_all("webview")
+certifi_datas = collect_data_files("certifi")
 
 linux_hidden = (
     [
@@ -16,6 +17,7 @@ linux_hidden = (
         "gi",
         "gi.repository.Gtk",
         "gi.repository.Gdk",
+        "gi.repository.GdkPixbuf",
         "gi.repository.GLib",
         "gi.repository.Gio",
         "gi.repository.WebKit2",
@@ -51,6 +53,7 @@ hiddenimports = list(
             "websockets",
             "httpx",
             "httpcore",
+            "certifi",
             "anyio",
             "anyio._backends._asyncio",
             "starlette",
@@ -65,7 +68,7 @@ hiddenimports = list(
     )
 )
 
-datas = list(wv_datas) + [
+datas = list(wv_datas) + list(certifi_datas) + [
     (str(ROOT / "frontend" / "dist"), "frontend/dist"),
     (str(ROOT / "desktop" / "ALauncher.ico"), "desktop"),
     (str(ROOT / "desktop" / "icon.png"), "desktop"),

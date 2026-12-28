@@ -17,6 +17,8 @@ import type {
   PlayersState,
   PlayitStatus,
   PropertiesPayload,
+  RemoteShareSession,
+  RemoteShareStatus,
   ServerAutomationConfig,
   ServerExportEntry,
   ServerFileEntry,
@@ -54,7 +56,10 @@ export const api = {
   getSystemInfo: () => request<SystemInfo>('/api/system/info'),
   openInBrowser: () => request<{ opened: string }>('/api/system/open-browser', { method: 'POST' }),
   shutdownApp: () => request<{ shutting_down: boolean }>('/api/system/shutdown', { method: 'POST' }),
-  pickFolder: () => request<{ path: string | null }>('/api/system/pick-folder', { method: 'POST' }),
+  pickFolder: () =>
+    request<{ path: string | null; error?: string | null }>('/api/system/pick-folder', {
+      method: 'POST',
+    }),
   getSettings: () => request<GlobalSettings>('/api/settings'),
   updateSettings: (payload: Partial<GlobalSettings>) =>
     request<GlobalSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(payload) }),
@@ -302,7 +307,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  installCurseForge: (id: string, payload: { mod_id: number; file_id?: number | null }) =>
+  installCurseForge: (
+    id: string,
+    payload: { mod_id: number; file_id?: number | null; project_type?: string }
+  ) =>
     request<{ task_id: string }>(`/api/servers/${id}/mods/install-curseforge`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -514,6 +522,30 @@ export const api = {
     request<{ task_id: string }>(`/api/servers/${id}/engine/update`, {
       method: 'POST',
       body: JSON.stringify({ create_backup_first }),
+    }),
+
+  // Remote Co-Admin Share Link (Cloudflare Quick Tunnel)
+  getRemoteSession: () => request<RemoteShareSession>('/api/remote/session'),
+  authRemote: (token: string) =>
+    request<{ authenticated: boolean; safe_mode: boolean; public_host: string | null }>(
+      '/api/remote/auth',
+      { method: 'POST', body: JSON.stringify({ token }) }
+    ),
+  logoutRemote: () =>
+    request<{ authenticated: boolean }>('/api/remote/logout', { method: 'POST' }),
+  getRemoteStatus: () => request<RemoteShareStatus>('/api/remote/status'),
+  installCloudflared: () => request<{ task_id: string }>('/api/remote/install', { method: 'POST' }),
+  startRemoteShare: (safe_mode = true) =>
+    request<RemoteShareStatus>('/api/remote/start', {
+      method: 'POST',
+      body: JSON.stringify({ safe_mode }),
+    }),
+  stopRemoteShare: () => request<RemoteShareStatus>('/api/remote/stop', { method: 'POST' }),
+  rotateRemoteToken: () => request<RemoteShareStatus>('/api/remote/rotate', { method: 'POST' }),
+  setRemoteSafeMode: (safe_mode: boolean) =>
+    request<RemoteShareStatus>('/api/remote/safe-mode', {
+      method: 'PUT',
+      body: JSON.stringify({ safe_mode }),
     }),
 };
 

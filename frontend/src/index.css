@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
+  --font-mono: "JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Consolas", "Menlo", monospace;
+}
+
 /* ============================================================================
    ALauncher — SKlauncher-Inspired Multi-Theme Design System
    ============================================================================ */
@@ -216,7 +222,7 @@
 
 @layer base {
   :root {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Inter', 'Noto Sans', 'Liberation Sans', 'DejaVu Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   }
 
   body {
@@ -228,12 +234,31 @@
   }
 
   h1, h2, h3, .font-display {
-    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-family: 'Space Grotesk', 'Inter', 'Noto Sans', 'Liberation Sans', 'DejaVu Sans', sans-serif;
     letter-spacing: -0.02em;
   }
 
   code, pre, .font-mono {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: 'JetBrains Mono', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Consolas', 'Menlo', monospace;
+  }
+
+  /* Linux / WebKit2GTK: prefer crisp locally-installed fonts to avoid missing/tofu/invisible glyphs */
+  [data-platform="linux"] {
+    --font-sans: "DejaVu Sans", "Liberation Sans", "Noto Sans", "Ubuntu", sans-serif;
+    --font-display: "DejaVu Sans", "Liberation Sans", "Noto Sans", "Ubuntu", sans-serif;
+    --font-mono: "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "Ubuntu Mono", monospace;
+    font-family: var(--font-sans);
+  }
+  [data-platform="linux"] h1,
+  [data-platform="linux"] h2,
+  [data-platform="linux"] h3,
+  [data-platform="linux"] .font-display {
+    font-family: var(--font-display);
+  }
+  [data-platform="linux"] code,
+  [data-platform="linux"] pre,
+  [data-platform="linux"] .font-mono {
+    font-family: var(--font-mono) !important;
   }
 }
 

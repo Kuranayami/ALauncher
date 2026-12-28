@@ -12,7 +12,7 @@ import httpx
 
 from .config import USER_AGENT
 from .java_manager import ensure_java_for_version, required_java_for_mc
-from .security import validate_download_url, validate_url_segment, verify_file_hash
+from .security import clean_subprocess_env, validate_download_url, validate_url_segment, verify_file_hash
 
 _cache: dict[str, tuple[float, Any]] = {}
 CACHE_TTL_SECONDS = 600.0
@@ -325,6 +325,7 @@ async def _run_installer_jar(
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
         creationflags=creationflags,
+        env=clean_subprocess_env(),
     )
 
     last_lines: list[str] = []

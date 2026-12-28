@@ -8,7 +8,7 @@
 <p><strong>Host the Minecraft server itself. Leave the setup, mod filtering, and tunnels to ALauncher.</strong></p>
 
 <p>
-  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.0.2-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.0.2" /></a>
+  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.1.0-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.1.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-7c5cff?style=for-the-badge" alt="Cross-platform" />
   <img src="https://img.shields.io/badge/MODE-DESKTOP%20EXE%20%2B%20WEB%20UI-3b5bfd?style=for-the-badge" alt="Desktop EXE and Web UI" />
@@ -32,6 +32,7 @@
   <img src="https://img.shields.io/badge/Modrinth-1bd96a?style=flat-square&logo=modrinth&logoColor=black" alt="Modrinth" />
   <img src="https://img.shields.io/badge/CurseForge-f16436?style=flat-square&logo=curseforge&logoColor=white" alt="CurseForge" />
   <img src="https://img.shields.io/badge/playit.gg-7c5cff?style=flat-square" alt="playit.gg" />
+  <img src="https://img.shields.io/badge/Cloudflare%20Tunnel-f38020?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare Tunnel" />
   <img src="https://img.shields.io/badge/Discord%20Webhooks-5865f2?style=flat-square&logo=discord&logoColor=white" alt="Discord Webhooks" />
 </p>
 
@@ -79,6 +80,7 @@
 
 ## What's New
 
+- **[v1.1.0: Remote Co-Admin (Cloudflare Quick Tunnel), Linux GTK/WebKit2 Fixes, Custom Dropdowns & `+ Datapacks` Button](CHANGELOG.md)**
 - **[v1.0.2: Native Linux (Xfce / GTK / WebKit2) Desktop App (`ALauncher-Linux-x64.tar.gz`)](CHANGELOG.md)**
 - **[v1.0.1: Content Hub Load More (Modpacks, Mods & Plugins) + Properties & Console Stability Fixes](CHANGELOG.md)**
 - **[v1.0.0: Frameless Windows 11 Desktop App, Bedrock Crossplay, Built-in playit.gg & 5-Layer Modpack Filter](CHANGELOG.md)**
@@ -96,6 +98,7 @@ ALauncher turns self-hosting into a clean, native launcher experience. Run it as
 - 🚀 **Every Server Engine in 1 Click** — Provision Vanilla, Fabric, Forge, NeoForge, Paper, or **Java + Bedrock Crossplay** (`GeyserMC + Floodgate`), with automatic SHA-256 verified portable **Eclipse Temurin Java** (25, 21, 17, 8).
 - 🛡️ **5-Layer Client-Mod Filter** — Hides pure client-only modpacks in Content Hub, pre-verifies `.mrpack` and CurseForge mods via Modrinth SHA-1 and CurseForge tags before downloading, strips client shaders/resourcepacks, and inspects Fabric/Forge/NeoForge manifests, dependencies, and client-only mixins so modpack servers start cleanly.
 - 🌐 **Play with Friends (`playit.gg`) Built In** — 1-click download & SHA-256 verification of the official `playitd` daemon, guided browser pairing, and live `.joinmc.link` copy chips right inside ALauncher—no router port forwarding and your home IP stays private.
+- 🤝 **Remote Co-Admin (Cloudflare Quick Tunnel)** — Share a secret, temporary `https://*.trycloudflare.com` control link with trusted friends so they can start/stop servers, view the live console, and manage mods from their browser or desktop app—protected by **Safe Co-Admin Mode**, invite-token auth, rate limiting, and host-only route guards.
 - 📦 **Import & Export Existing Servers** — Bring any existing Minecraft server folder (**Copy** or **Link in-place**) or `.zip` archive with automatic loader, version, world, mod, and `server.properties` detection, or export portable Full / Template `.zip` bundles.
 - 🧠 **Smart Crash Analyzer & Automation** — Live WebSocket console, plain-English crash diagnosis with 1-click fixes, crash auto-restart (with loop protection), scheduled world backups with pruning, scheduled restarts with in-game warnings, and 1-click Mod & Engine updates.
 - 🎨 **Zero Terminal Windows & 5 Themes** — Frameless glowing desktop UI, windowless `pythonw.exe` background website launcher, MOTD designer, 64×64 `server-icon.png` uploader, safe config file editor, Worlds & Datapacks manager, Discord webhook alerts, and 5 themes.
@@ -184,7 +187,9 @@ ALauncher keeps your control panel strictly private on `127.0.0.1` and separates
 | **`25565`** (TCP) | Minecraft Java Server | Friends on PC (Java Edition) |
 | **`19132`** (UDP) | Bedrock Crossplay *(optional)* | Friends on Mobile, Xbox, PlayStation, Switch, or Windows Bedrock |
 
-**Fastest way (no router settings):** Open the **Play with Friends** tab -> **Install playit.gg Agent** -> **Start Tunnel** -> link your account in browser -> copy your live `.joinmc.link` address and send it to friends.
+**Fastest way for game traffic (no router settings):** Open the **Play with Friends** tab -> **Game Tunnel (playit.gg)** -> **Install playit.gg Agent** -> **Start Tunnel** -> link your account in browser -> copy your live `.joinmc.link` address and send it to friends.
+
+**Want a trusted friend to help manage your server?** Switch to **Share Control (Cloudflare)** inside **Play with Friends**. ALauncher uses free **Cloudflare Quick Tunnels** (`cloudflared`) instead of `playit.gg` for the web panel because `playit.gg`'s free tier focuses on Minecraft TCP/UDP game ports (`25565`/`19132`), whereas Cloudflare provides instant encrypted **HTTPS + WebSocket** URLs with zero account setup. Sharing is **OFF by default**, locked behind a secret invite token (`HttpOnly; Secure; SameSite=Lax` cookie, rate limiting, anti-spoofing proxy checks), and defaults to **Safe Co-Admin Mode** (blocking deletes, world resets, backup restores, settings/secrets, and host shutdown).
 
 ---
 

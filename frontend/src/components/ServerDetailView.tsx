@@ -27,6 +27,7 @@ import { api } from '../api';
 import type { JavaInstallation, PlayitStatus, ServerRecord, ServerRuntimeStatus } from '../types';
 import { EngineEmblem } from './EngineArt';
 import { CopyAddressChip, LOADER_META, LoaderBadge, StatusPill } from './badges';
+import type { HubContentType } from './ContentHubView';
 import { ConfirmModal } from './ConfirmModal';
 import { AutomationTab } from './server/AutomationTab';
 import { BackupsTab } from './server/BackupsTab';
@@ -45,7 +46,11 @@ interface ServerDetailViewProps {
   onServerUpdated: (srv: ServerRecord) => void;
   onStatusUpdate: (serverId: string, status: ServerRuntimeStatus) => void;
   onDeleted: (serverId: string) => void;
-  onBrowseForServer: (server: ServerRecord, initialQuery?: string) => void;
+  onBrowseForServer: (
+    server: ServerRecord,
+    initialQuery?: string,
+    contentType?: HubContentType
+  ) => void;
   onOpenExportServer: (server: ServerRecord) => void;
   onTasksStarted: () => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
@@ -260,6 +265,15 @@ export function ServerDetailView({
                 <span className="text-xs font-mono text-[var(--text-muted)]">
                   {(server.max_ram_mb / 1024).toFixed(1)} GB RAM
                 </span>
+                <button
+                  type="button"
+                  onClick={() => onBrowseForServer(server, undefined, 'datapack')}
+                  title="Browse & 1-click install Datapacks & Worlds in Content Hub for this server"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--bg-chip)] text-[var(--text-primary)] border border-[var(--border-strong)] hover:border-[var(--accent)] hover:text-[var(--accent-light)] transition cursor-pointer"
+                >
+                  <Package className="w-3 h-3 accent-text" />
+                  <span>+ Worlds / Datapacks</span>
+                </button>
               </div>
               {server.install_error && (
                 <div className="mt-2 text-xs text-[#fda4af] bg-[#f43f5e]/12 border border-[#f43f5e]/30 rounded-xl px-3 py-2">
@@ -430,6 +444,7 @@ export function ServerDetailView({
             <FilesWorldsTab
               server={server}
               initialFilePath={initialFileToOpen}
+              onBrowseContent={(type) => onBrowseForServer(server, undefined, type)}
               onTasksStarted={onTasksStarted}
               onNotify={onNotify}
             />

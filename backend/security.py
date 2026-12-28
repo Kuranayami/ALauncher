@@ -3,9 +3,12 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import os
+import platform
 import re
 import shutil
 import stat
+import subprocess
+import webbrowser
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -73,6 +76,35 @@ _BAT_UNSAFE_RE = re.compile(r'[\r\n&|<>^%!"`;$]')
 def allow_remote_binding() -> bool:
     """Opt-in escape hatch only if user explicitly sets ALAUNCHER_ALLOW_REMOTE=1."""
     return os.environ.get("ALAUNCHER_ALLOW_REMOTE", "").strip().lower() in ("1", "true", "yes")
+
+
+def clean_subprocess_env() -> dict[str, str]:
+    """Return an environment safe for external binaries (prevents PyInstaller LD_LIBRARY_PATH crashes on Linux)."""
+    env = os.environ.copy()
+    if platform.system() == "Linux" and os.environ.get("LD_LIBRARY_PATH"):
+        orig = env.get("LD_LIBRARY_PATH_ORIG")
+        if orig:
+            env["LD_LIBRARY_PATH"] = orig
+        elif "_MEI" in env.get("LD_LIBRARY_PATH", ""):
+            env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
+def open_external_url(url: str) -> None:
+    """Open a URL in the user's default browser without leaking PyInstaller Linux library paths."""
+    if platform.system() == "Linux":
+        env = clean_subprocess_env()
+        for cmd in (["xdg-open", url], ["gio", "open", url]):
+            if shutil.which(cmd[0]):
+                subprocess.Popen(
+                    cmd,
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return
+    webbrowser.open(url)
 
 
 def is_loopback_host(host_header: str | None) -> bool:

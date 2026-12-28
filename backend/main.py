@@ -17,7 +17,7 @@ from typing import Any, Callable
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .automation import automation_manager, get_server_automation
@@ -110,9 +110,20 @@ from .models import (
     ModUpdateApplyRequest,
     PlayerActionRequest,
     PropertiesUpdateRequest,
+    RemoteAuthRequest,
+    RemoteSafeModeRequest,
+    RemoteShareStartRequest,
     SettingsUpdateRequest,
     UpdateServerConfigRequest,
     WorldResetRequest,
+)
+from .remote_share import (
+    REMOTE_SESSION_COOKIE,
+    SESSION_TTL_SECONDS,
+    install_cloudflared,
+    is_cloudflare_or_proxied_request,
+    is_remote_request_blocked_route,
+    remote_share_manager,
 )
 from .server_transfer import (
     copy_server_directory,
@@ -144,9 +155,11 @@ from .security import (
     MAX_UPLOAD_MOD_BYTES,
     MAX_UPLOAD_SERVER_ZIP_BYTES,
     allow_remote_binding,
+    clean_subprocess_env,
     is_loopback_host,
     is_trusted_origin,
     mask_secret_preview,
+    open_external_url,
     sanitize_single_line,
     save_upload_with_limit,
     validate_download_url,
@@ -180,13 +193,14 @@ async def lifespan(_app: FastAPI):
     automation_manager.start()
     yield
     await automation_manager.stop()
+    await remote_share_manager.stop()
     await playit_manager.stop()
     await process_manager.stop_all()
 
 
 app = FastAPI(
     title="ALauncher API",
-    version="1.0.0",
+    version="1.1.0",
     description="Local Minecraft Server Launcher supporting Vanilla, Fabric, Forge, NeoForge, Paper, custom mods & modpacks.",
     lifespan=lifespan,
 )
@@ -202,9 +216,83 @@ app.add_middleware(
 
 @app.middleware("http")
 async def security_guard_middleware(request: Request, call_next):
-    """Enforce loopback-only Host/Origin checks (anti-DNS-rebinding & anti-CSRF) + security headers."""
-    if not allow_remote_binding():
-        host = request.headers.get("host")
+    """Enforce loopback-only Host/Origin checks OR authenticated Cloudflare Quick Tunnel co-admin access."""
+    host = request.headers.get("host")
+    is_remote = is_cloudflare_or_proxied_request(request.headers)
+    request.state.is_remote = is_remote
+
+    if is_remote:
+        # 1. Remote sharing must be actively started by the host AND match the exact live tunnel host
+        if not remote_share_manager.is_running() or not remote_share_manager.is_valid_remote_host(host):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Remote sharing is offline or invalid tunnel host."},
+            )
+
+        # 2. Strict Origin / Sec-Fetch-Site anti-CSRF check against the live HTTPS tunnel domain
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            origin = request.headers.get("origin")
+            if origin and not remote_share_manager.is_valid_remote_origin(origin):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Blocked cross-origin request over remote tunnel."},
+                )
+            sec_fetch_site = (request.headers.get("sec-fetch-site") or "").lower()
+            if sec_fetch_site == "cross-site":
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Blocked cross-site request."},
+                )
+
+        path = request.url.path
+        client_ip = (
+            request.headers.get("cf-connecting-ip")
+            or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+            or (request.client.host if request.client else "remote")
+        )
+
+        # 3. Seamless ?invite=<token> redemption -> sets HttpOnly Secure cookie & strips token from URL bar
+        if request.method == "GET" and path == "/" and "invite" in request.query_params:
+            tok = request.query_params.get("invite", "")
+            sid, err = remote_share_manager.redeem_invite_token(
+                tok, client_ip, request.headers.get("user-agent", "")
+            )
+            if sid:
+                resp = RedirectResponse(url="/", status_code=302)
+                resp.set_cookie(
+                    key=REMOTE_SESSION_COOKIE,
+                    value=sid,
+                    max_age=SESSION_TTL_SECONDS,
+                    httponly=True,
+                    secure=True,
+                    samesite="lax",
+                    path="/",
+                )
+                return resp
+            return RedirectResponse(url="/?remote_error=invalid_invite", status_code=302)
+
+        # 4. Enforce session cookie on all /api/* routes except public health/auth/session checks
+        public_remote_api = {
+            "/api/health",
+            "/api/remote/session",
+            "/api/remote/auth",
+            "/api/remote/logout",
+        }
+        if path.startswith("/api/") and path.rstrip("/") not in public_remote_api:
+            sid = request.cookies.get(REMOTE_SESSION_COOKIE)
+            if not remote_share_manager.validate_session(sid):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "Remote session required. Open your friend's invite link to sign in."},
+                )
+            # 5. Enforce host-only & Safe Co-Admin permission guardrails
+            blocked_reason = is_remote_request_blocked_route(
+                request.method, path, remote_share_manager.safe_mode
+            )
+            if blocked_reason:
+                return JSONResponse(status_code=403, content={"detail": blocked_reason})
+
+    elif not allow_remote_binding():
         if not is_loopback_host(host):
             return JSONResponse(
                 status_code=403,
@@ -284,7 +372,7 @@ async def api_health() -> dict[str, Any]:
     return {
         "ok": True,
         "app_name": "ALauncher",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "packaged": IS_FROZEN,
         "data_dir": str(DATA_DIR.resolve()),
     }
@@ -297,7 +385,7 @@ async def api_system_info() -> dict[str, Any]:
     reg = load_servers_registry()
     return {
         "app_name": "ALauncher",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "packaged": IS_FROZEN,
         "web_url": "http://127.0.0.1:8765",
         "data_dir": str(DATA_DIR.resolve()),
@@ -323,7 +411,7 @@ async def api_open_browser(request: Request) -> dict[str, Any]:
     host = request.headers.get("host") or "127.0.0.1:8765"
     url = f"http://{host}/"
     try:
-        await asyncio.to_thread(webbrowser.open, url)
+        await asyncio.to_thread(open_external_url, url)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Could not open browser: {exc}")
     return {"opened": url}
@@ -337,6 +425,10 @@ async def api_shutdown_system() -> dict[str, Any]:
         await asyncio.sleep(0.35)
         try:
             await automation_manager.stop()
+        except Exception:
+            pass
+        try:
+            await remote_share_manager.stop()
         except Exception:
             pass
         try:
@@ -370,7 +462,9 @@ async def api_shutdown_system() -> dict[str, Any]:
 async def api_pick_folder() -> dict[str, Any]:
     try:
         chosen = await asyncio.to_thread(open_native_folder_dialog)
-        return {"path": chosen}
+        return {"path": chosen, "error": None}
+    except RuntimeError as exc:
+        return {"path": None, "error": str(exc)}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Could not open folder picker: {exc}")
 
@@ -554,6 +648,128 @@ async def api_playit_login_url() -> dict[str, Any]:
 @app.post("/api/playit/reset")
 async def api_playit_reset() -> dict[str, Any]:
     return await playit_manager.reset_secret()
+
+
+# ---------------------------------------------------------------------------
+# Remote Co-Admin Share Link (Cloudflare Quick Tunnel — Zero Port Forwarding)
+# ---------------------------------------------------------------------------
+
+def _extract_invite_token(raw_value: str) -> str:
+    clean = (raw_value or "").strip()
+    if "invite=" in clean:
+        from urllib.parse import parse_qs, urlparse
+
+        parsed = urlparse(clean)
+        vals = parse_qs(parsed.query).get("invite")
+        if vals:
+            return vals[0].strip()
+    return clean
+
+
+@app.get("/api/remote/session")
+async def api_remote_session(request: Request) -> dict[str, Any]:
+    is_remote = bool(getattr(request.state, "is_remote", False))
+    if not is_remote:
+        return {
+            "is_remote": False,
+            "authenticated": True,
+            "safe_mode": False,
+            "public_host": None,
+        }
+    sid = request.cookies.get(REMOTE_SESSION_COOKIE)
+    authed = remote_share_manager.validate_session(sid)
+    return {
+        "is_remote": True,
+        "authenticated": authed,
+        "safe_mode": remote_share_manager.safe_mode,
+        "public_host": remote_share_manager.public_host,
+    }
+
+
+@app.post("/api/remote/auth")
+async def api_remote_auth(request: Request, req: RemoteAuthRequest) -> JSONResponse:
+    token = _extract_invite_token(req.token)
+    client_ip = (
+        request.headers.get("cf-connecting-ip")
+        or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        or (request.client.host if request.client else "remote")
+    )
+    sid, err = remote_share_manager.redeem_invite_token(
+        token, client_ip, request.headers.get("user-agent", "")
+    )
+    if not sid:
+        return JSONResponse(status_code=403, content={"detail": err or "Invalid invite token."})
+    resp = JSONResponse(
+        content={
+            "authenticated": True,
+            "safe_mode": remote_share_manager.safe_mode,
+            "public_host": remote_share_manager.public_host,
+        }
+    )
+    resp.set_cookie(
+        key=REMOTE_SESSION_COOKIE,
+        value=sid,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=bool(getattr(request.state, "is_remote", False)),
+        samesite="lax",
+        path="/",
+    )
+    return resp
+
+
+@app.post("/api/remote/logout")
+async def api_remote_logout(request: Request) -> JSONResponse:
+    sid = request.cookies.get(REMOTE_SESSION_COOKIE)
+    remote_share_manager.revoke_session(sid)
+    resp = JSONResponse(content={"authenticated": False})
+    resp.delete_cookie(key=REMOTE_SESSION_COOKIE, path="/")
+    return resp
+
+
+@app.get("/api/remote/status")
+async def api_remote_status() -> dict[str, Any]:
+    return remote_share_manager.get_status()
+
+
+@app.post("/api/remote/install")
+async def api_remote_install() -> dict[str, Any]:
+    async def _job(task_id: str) -> Any:
+        def _cb(pct: float, msg: str) -> None:
+            task_manager.update(task_id, progress=pct, message=msg)
+
+        return await install_cloudflared(progress_cb=_cb)
+
+    task_id = task_manager.spawn(
+        title="Install Cloudflare Tunnel (cloudflared)",
+        kind="cloudflared_install",
+        coro_factory=_job,
+    )
+    return {"task_id": task_id}
+
+
+@app.post("/api/remote/start")
+async def api_remote_start(request: Request, req: RemoteShareStartRequest) -> dict[str, Any]:
+    try:
+        port = request.url.port or 8765
+        return await remote_share_manager.start(port=port, safe_mode=req.safe_mode)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/remote/stop")
+async def api_remote_stop() -> dict[str, Any]:
+    return await remote_share_manager.stop()
+
+
+@app.post("/api/remote/rotate")
+async def api_remote_rotate() -> dict[str, Any]:
+    return remote_share_manager.rotate_token_and_revoke_all()
+
+
+@app.put("/api/remote/safe-mode")
+async def api_remote_safe_mode(req: RemoteSafeModeRequest) -> dict[str, Any]:
+    return remote_share_manager.set_safe_mode(req.safe_mode)
 
 
 # ---------------------------------------------------------------------------
@@ -1408,9 +1624,15 @@ async def api_open_server_folder(server_id: str) -> dict[str, Any]:
         if sys_name == "Windows":
             subprocess.Popen(["explorer.exe", resolved])
         elif sys_name == "Darwin":
-            subprocess.Popen(["open", resolved])
+            subprocess.Popen(["open", resolved], start_new_session=True)
         else:
-            subprocess.Popen(["xdg-open", resolved])
+            subprocess.Popen(
+                ["xdg-open", resolved],
+                env=clean_subprocess_env(),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Could not open file manager: {exc}")
     return {"opened": resolved}
@@ -1467,9 +1689,20 @@ async def api_get_logs(server_id: str, limit: int = Query(400, ge=10, le=1500)) 
 
 @app.websocket("/ws/servers/{server_id}/console")
 async def ws_server_console(ws: WebSocket, server_id: str) -> None:
-    if not allow_remote_binding():
-        host = ws.headers.get("host")
-        origin = ws.headers.get("origin")
+    is_remote = is_cloudflare_or_proxied_request(ws.headers)
+    host = ws.headers.get("host")
+    origin = ws.headers.get("origin")
+    if is_remote:
+        sid = ws.cookies.get(REMOTE_SESSION_COOKIE)
+        if (
+            not remote_share_manager.is_running()
+            or not remote_share_manager.is_valid_remote_host(host)
+            or not remote_share_manager.is_valid_remote_origin(origin)
+            or not remote_share_manager.validate_session(sid)
+        ):
+            await ws.close(code=1008, reason="Unauthorized remote WebSocket")
+            return
+    elif not allow_remote_binding():
         if not is_loopback_host(host) or (origin and not is_trusted_origin(origin)):
             await ws.close(code=1008, reason="Cross-origin WebSocket rejected")
             return
@@ -1743,6 +1976,7 @@ async def api_install_modrinth(server_id: str, req: ModrinthInstallRequest) -> d
             mc_version=record["mc_version"],
             project_id=req.project_id,
             version_id=req.version_id,
+            project_type=req.project_type,
             progress_cb=_cb,
         )
 
@@ -1758,6 +1992,11 @@ async def api_install_modrinth(server_id: str, req: ModrinthInstallRequest) -> d
 @app.post("/api/servers/{server_id}/mods/install-curseforge")
 async def api_install_curseforge(server_id: str, req: CurseForgeInstallRequest) -> dict[str, Any]:
     record, server_dir = _require_server(server_id)
+    if req.project_type == "world" and process_manager.is_running(server_id):
+        raise HTTPException(
+            status_code=409,
+            detail="Stop the server before installing a replacement world.",
+        )
 
     async def _job(task_id: str) -> Any:
         def _cb(pct: float, msg: str) -> None:
@@ -1769,6 +2008,7 @@ async def api_install_curseforge(server_id: str, req: CurseForgeInstallRequest) 
             mc_version=record["mc_version"],
             mod_id=req.mod_id,
             file_id=req.file_id,
+            project_type=req.project_type,
             progress_cb=_cb,
         )
 

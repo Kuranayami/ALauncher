@@ -5,11 +5,11 @@ Quick Start:
 1. Extract this archive somewhere writable (e.g., ~/Apps/ALauncher or ~/Downloads/ALauncher).
 2. Make sure GTK 3 and WebKit2GTK runtime libraries are installed:
    - Ubuntu / Debian / Xubuntu / Linux Mint:
-       sudo apt update && sudo apt install -y libgtk-3-0 libwebkit2gtk-4.1-0 gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+       sudo apt update && sudo apt install -y libgtk-3-0 libwebkit2gtk-4.1-0 gir1.2-gtk-3.0 gir1.2-webkit2-4.1 fonts-dejavu-core
    - Arch / Manjaro:
-       sudo pacman -S gtk3 webkit2gtk-4.1
+       sudo pacman -S gtk3 webkit2gtk-4.1 ttf-dejavu
    - Fedora:
-       sudo dnf install gtk3 webkit2gtk4.1
+       sudo dnf install gtk3 webkit2gtk4.1 dejavu-sans-fonts dejavu-sans-mono-fonts
 3. Run:
        chmod +x ./ALauncher
        ./ALauncher

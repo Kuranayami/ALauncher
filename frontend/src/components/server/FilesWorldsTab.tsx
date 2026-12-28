@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Compass,
   FileArchive,
   FileCode2,
   Folder,
@@ -20,6 +21,9 @@ import { ConfirmModal } from '../ConfirmModal';
 interface FilesWorldsTabProps {
   server: ServerRecord;
   initialFilePath?: string | null;
+  initialSection?: 'files' | 'worlds';
+  focusDatapacksToken?: number;
+  onBrowseContent?: (type: 'world' | 'datapack') => void;
   onTasksStarted: () => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
@@ -35,10 +39,14 @@ const QUICK_DIRS = [
 export function FilesWorldsTab({
   server,
   initialFilePath,
+  initialSection = 'files',
+  focusDatapacksToken = 0,
+  onBrowseContent,
   onTasksStarted,
   onNotify,
 }: FilesWorldsTabProps) {
-  const [section, setSection] = useState<'files' | 'worlds'>('files');
+  const [section, setSection] = useState<'files' | 'worlds'>(initialSection);
+  const [dpDragActive, setDpDragActive] = useState(false);
 
   // File Explorer & Editor State
   const [curPath, setCurPath] = useState('');
@@ -61,6 +69,7 @@ export function FilesWorldsTab({
 
   const worldInputRef = useRef<HTMLInputElement>(null);
   const dpInputRef = useRef<HTMLInputElement>(null);
+  const datapacksCardRef = useRef<HTMLDivElement>(null);
 
   const isRunning = server.runtime.status === 'running' || server.runtime.status === 'starting';
 
@@ -125,6 +134,16 @@ export function FilesWorldsTab({
       handleOpenFile(initialFilePath);
     }
   }, [initialFilePath, handleOpenFile]);
+
+  useEffect(() => {
+    if (focusDatapacksToken > 0) {
+      setSection('worlds');
+      loadWorlds();
+      window.setTimeout(() => {
+        datapacksCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    }
+  }, [focusDatapacksToken, loadWorlds]);
 
   const handleSaveFile = async () => {
     if (!openFile) return;
@@ -433,7 +452,7 @@ export function FilesWorldsTab({
                   Upload a custom adventure/SMP world <code className="font-mono">.zip</code> or reset the Nether/End cleanly.
                 </p>
               </div>
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   ref={worldInputRef}
                   type="file"
@@ -445,6 +464,16 @@ export function FilesWorldsTab({
                     e.target.value = '';
                   }}
                 />
+                {onBrowseContent && (
+                  <button
+                    type="button"
+                    onClick={() => onBrowseContent('world')}
+                    className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    <Compass className="w-3.5 h-3.5 accent-text" />
+                    <span>Browse Worlds</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={isRunning || uploadingWorld}
@@ -507,17 +536,33 @@ export function FilesWorldsTab({
           </div>
 
           {/* Datapacks Manager */}
-          <div className="surface rounded-2xl p-5 space-y-4">
+          <div
+            ref={datapacksCardRef}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDpDragActive(true);
+            }}
+            onDragLeave={() => setDpDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDpDragActive(false);
+              if (e.dataTransfer.files?.length) handleUploadDatapacks(e.dataTransfer.files);
+            }}
+            className={`surface rounded-2xl p-5 space-y-4 transition ${
+              dpDragActive ? 'ring-2 ring-[var(--accent)]' : ''
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
                   World Datapacks ({worlds?.datapacks.length ?? 0})
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  Installed inside <code className="font-mono">{worlds?.level_name || 'world'}/datapacks/</code>. Works on Vanilla, Fabric, Forge, Paper &amp; Crossplay!
+                  Drag &amp; drop or upload <code className="font-mono">.zip</code> files into{' '}
+                  <code className="font-mono">{worlds?.level_name || 'world'}/datapacks/</code>. Works on Vanilla, Fabric, Forge, Paper &amp; Crossplay!
                 </p>
               </div>
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   ref={dpInputRef}
                   type="file"
@@ -529,16 +574,26 @@ export function FilesWorldsTab({
                     e.target.value = '';
                   }}
                 />
+                {onBrowseContent && (
+                  <button
+                    type="button"
+                    onClick={() => onBrowseContent('datapack')}
+                    className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    <Compass className="w-3.5 h-3.5 accent-text" />
+                    <span>Browse Datapacks</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={uploadingDp}
                   onClick={() => dpInputRef.current?.click()}
-                  className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
                 >
                   {uploadingDp ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <FileArchive className="w-3.5 h-3.5 accent-text" />
+                    <FileArchive className="w-3.5 h-3.5" />
                   )}
                   <span>Add Datapack (.zip)</span>
                 </button>

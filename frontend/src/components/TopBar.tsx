@@ -18,6 +18,10 @@ interface TopBarProps {
   runningCount: number;
   isDesktopApp: boolean;
   isMaximized: boolean;
+  isRemoteSession?: boolean;
+  remoteHost?: string | null;
+  onReturnLocal?: () => void;
+  onLogoutRemote?: () => void;
   onChangeTheme: (theme: ThemeId) => void;
   onOpenImport: () => void;
   onOpenJava: () => void;
@@ -102,6 +106,10 @@ export function TopBar({
   runningCount,
   isDesktopApp,
   isMaximized,
+  isRemoteSession = false,
+  remoteHost,
+  onReturnLocal,
+  onLogoutRemote,
   onChangeTheme,
   onOpenImport,
   onOpenJava,
@@ -170,7 +178,7 @@ export function TopBar({
           <span className="font-display text-[13px] font-semibold tracking-tight text-[var(--titlebar-text)]">
             ALauncher
           </span>
-          <span className="text-[12px] font-medium text-[var(--titlebar-text-muted)]">1.0.0</span>
+          <span className="text-[12px] font-medium text-[var(--titlebar-text-muted)]">1.1.0</span>
         </div>
 
         {runningCount > 0 && (
@@ -179,11 +187,31 @@ export function TopBar({
             {runningCount} live
           </span>
         )}
+        {isRemoteSession && (
+          <span
+            title={remoteHost || 'Connected to friend’s shared ALauncher'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-400/20 text-amber-100 border border-amber-300/40 shrink-0"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
+            Remote Co-Admin
+          </span>
+        )}
       </div>
 
       {/* Right Translucent Action Pills + Native-Style Frameless Window Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
-        {isDesktopApp && (
+        {isRemoteSession && isDesktopApp && onReturnLocal && (
+          <button
+            type="button"
+            onClick={onReturnLocal}
+            title="Switch back to your own local ALauncher"
+            className="titlebar-pill inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-lg text-[11.5px] font-semibold cursor-pointer"
+          >
+            <span>My Local App</span>
+          </button>
+        )}
+
+        {isDesktopApp && !isRemoteSession && (
           <button
             type="button"
             onClick={onOpenWebBrowser}
@@ -195,15 +223,17 @@ export function TopBar({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={onOpenImport}
-          title="Import an existing Minecraft server folder or ZIP"
-          className="titlebar-pill inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-lg text-[11.5px] font-semibold cursor-pointer"
-        >
-          <FolderInput className="w-3.5 h-3.5 opacity-90" />
-          <span className="hidden sm:inline">Import Server</span>
-        </button>
+        {!isRemoteSession && (
+          <button
+            type="button"
+            onClick={onOpenImport}
+            title="Import an existing Minecraft server folder or ZIP"
+            className="titlebar-pill inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-lg text-[11.5px] font-semibold cursor-pointer"
+          >
+            <FolderInput className="w-3.5 h-3.5 opacity-90" />
+            <span className="hidden sm:inline">Import Server</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -286,17 +316,29 @@ export function TopBar({
           </AnimatePresence>
         </div>
 
-        {/* Website Mode: Stop Website button | Desktop Mode: Native-style Minimize / Maximize / Close */}
+        {/* Website Mode: Stop Website (or Sign Out if remote) | Desktop Mode: Native-style Minimize / Maximize / Close */}
         {!isDesktopApp ? (
-          <button
-            type="button"
-            onClick={onRequestShutdown}
-            title="Stop all servers and shut down the ALauncher website"
-            className="titlebar-stop-btn inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-lg text-[11.5px] font-semibold cursor-pointer ml-0.5"
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Stop Website</span>
-          </button>
+          isRemoteSession && onLogoutRemote ? (
+            <button
+              type="button"
+              onClick={onLogoutRemote}
+              title="Sign out of this remote ALauncher session"
+              className="titlebar-stop-btn inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-lg text-[11.5px] font-semibold cursor-pointer ml-0.5"
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Disconnect</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onRequestShutdown}
+              title="Stop all servers and shut down the ALauncher website"
+              className="titlebar-stop-btn inline-flex items-center gap-1.5 px-2.5 h-[28px] rounded-lg text-[11.5px] font-semibold cursor-pointer ml-0.5"
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Stop Website</span>
+            </button>
+          )
         ) : (
           <div className="flex items-center gap-1 ml-2">
             <button

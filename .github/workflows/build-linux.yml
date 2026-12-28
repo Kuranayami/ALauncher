@@ -28,6 +28,8 @@ jobs:
             python3-gi \
             python3-gi-cairo \
             python3-venv \
+            fonts-dejavu-core \
+            fonts-liberation \
             libcairo2-dev \
             libgirepository1.0-dev \
             pkg-config \
@@ -57,15 +59,20 @@ jobs:
           npm ci
           npm run build
 
+      - name: Run Unit & Security Tests on Linux
+        run: |
+          python -m unittest discover -s tests -v
+
       - name: Generate Icon & Compile Linux Binary
         run: |
           python desktop/generate_icon.py
           python -m PyInstaller --noconfirm --clean desktop/ALauncher.spec
           chmod +x dist/ALauncher
 
-      - name: Smoke Test Compiled Linux Binary
+      - name: Smoke Test Compiled Linux Binary (Backend + Clean Subprocess Env + GTK3)
         run: |
           ./dist/ALauncher --smoke-test --port 18765
+          xvfb-run -a python -c "import gi; gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1'); from gi.repository import Gtk, WebKit2; d = Gtk.FileChooserDialog(title='Test', action=Gtk.FileChooserAction.SELECT_FOLDER); d.destroy(); print('GTK3 FileChooserDialog OK')"
 
       - name: Package ALauncher-Linux-x64.tar.gz
         run: |

@@ -404,15 +404,47 @@ export interface ServerExportEntry {
   created_at: string;
 }
 
+export interface RemoteShareSession {
+  is_remote: boolean;
+  authenticated: boolean;
+  safe_mode: boolean;
+  public_host: string | null;
+}
+
+export interface RemoteShareStatus {
+  installed: boolean;
+  installed_version: string;
+  running: boolean;
+  phase: 'offline' | 'starting' | 'online' | 'error' | string;
+  public_url: string | null;
+  invite_url: string | null;
+  invite_token: string | null;
+  safe_mode: boolean;
+  started_at: string | null;
+  sessions: Array<{
+    id: string;
+    ip_masked: string;
+    user_agent: string;
+    created_at: string;
+  }>;
+  last_error: string | null;
+  logs: Array<{ ts: string; level: string; message: string }>;
+}
+
 export interface PyWebviewDesktopApi {
   get_mode?: () => Promise<{
     desktop: boolean;
+    platform?: string;
     web_url: string;
+    local_url?: string;
     shared_with_website: boolean;
     owns_backend?: boolean;
     maximized?: boolean;
   }>;
   open_in_browser?: () => Promise<boolean>;
+  pick_folder?: () => Promise<{ path: string | null; error?: string | null }>;
+  open_remote_url?: (url: string) => Promise<{ loaded: string }>;
+  return_to_local?: () => Promise<boolean>;
   set_titlebar_theme?: (mode: 'dark' | 'light') => Promise<boolean>;
   minimize_window?: () => Promise<boolean>;
   toggle_maximize?: () => Promise<boolean>;

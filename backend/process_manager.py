@@ -18,7 +18,7 @@ from .config import DATA_DIR, get_server_dir, get_server_record, load_settings, 
 from .java_manager import ensure_java_for_version, required_java_for_mc
 from .loaders import detect_launch_spec
 from .mod_manager import list_installed_mods
-from .security import sanitize_single_line, validate_java_executable_path, validate_launch_spec
+from .security import clean_subprocess_env, sanitize_single_line, validate_java_executable_path, validate_launch_spec
 from .server_properties import read_eula
 
 AIKAR_FLAGS = [
@@ -296,6 +296,7 @@ class ProcessManager:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 creationflags=creationflags,
+                env=clean_subprocess_env(),
             )
             rt.process = proc
             rt.pid = proc.pid

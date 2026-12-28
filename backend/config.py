@@ -66,7 +66,7 @@ FRONTEND_DIST_DIR = BUNDLE_DIR / "frontend" / "dist"
 CONFIG_FILE = DATA_DIR / "config.json"
 SERVERS_INDEX_FILE = DATA_DIR / "servers.json"
 
-USER_AGENT = "ALauncher/1.0.0 (Minecraft Server Launcher; localhost)"
+USER_AGENT = "ALauncher/1.1.0 (Minecraft Server Launcher; localhost)"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "curseforge_api_key": "",
@@ -102,7 +102,7 @@ def load_settings() -> dict[str, Any]:
             save_settings(DEFAULT_SETTINGS.copy())
             return DEFAULT_SETTINGS.copy()
         try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
             merged = DEFAULT_SETTINGS.copy()
             merged.update(data)
             return merged
@@ -125,7 +125,7 @@ def load_servers_registry() -> dict[str, dict[str, Any]]:
         if not SERVERS_INDEX_FILE.exists():
             return {}
         try:
-            return json.loads(SERVERS_INDEX_FILE.read_text(encoding="utf-8"))
+            return json.loads(SERVERS_INDEX_FILE.read_text(encoding="utf-8-sig"))
         except Exception:
             return {}
 
