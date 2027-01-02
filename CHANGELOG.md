@@ -2,6 +2,16 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.3.3] — Tailscale App Auto-Open, Centered Modal Width Fix & Progress Bar Polish
+
+### Fixed
+- **Installed Tailscale App Auto-Open (`tailscale-ipn.exe`)**:
+  - ALauncher now detects when Tailscale is already installed on Windows (`tailscale-ipn.exe`) and launches the app directly to reconnect existing accounts without opening an unnecessary browser sign-in page; it only downloads & installs Tailscale in the background when Tailscale is not installed.
+- **Centered Modal Dialog Width**:
+  - Fixed a CSS specificity override on `dialog.alauncher-dialog` that caused modals (`Connect via Tailscale`, `Go Public`, `Software Update`, etc.) to stretch across the full screen width instead of staying neatly centered (`544px`–`704px`).
+- **Task & Updater Progress Bar Percentage**:
+  - Fixed `0–1` vs `0–100` progress scaling in `tailscale_manager.py`, `app_updater.py`, and `AppUpdateModal.tsx` so progress bars smoothly fill from `5%` to `100%` instead of stalling at `1%`.
+
 ## [v1.3.2] — Run in Background (System Tray) & Windows Self-Updater Fix
 
 ### Added

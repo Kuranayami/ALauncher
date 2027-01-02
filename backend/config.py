@@ -66,7 +66,7 @@ FRONTEND_DIST_DIR = BUNDLE_DIR / "frontend" / "dist"
 CONFIG_FILE = DATA_DIR / "config.json"
 SERVERS_INDEX_FILE = DATA_DIR / "servers.json"
 
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.3.3"
 USER_AGENT = f"ALauncher/{APP_VERSION} (Minecraft Server Launcher; localhost)"
 
 DEFAULT_SETTINGS: dict[str, Any] = {

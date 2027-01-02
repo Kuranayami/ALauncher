@@ -1,4 +1,15 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+
+const MAX_WIDTH_MAP: Record<string, string> = {
+  'max-w-sm': '24rem',
+  'max-w-md': '28rem',
+  'max-w-lg': '34rem',
+  'max-w-xl': '38rem',
+  'max-w-2xl': '44rem',
+  'max-w-3xl': '52rem',
+  'max-w-4xl': '58rem',
+  'max-w-5xl': '64rem',
+};
 
 interface ModalShellProps {
   open: boolean;
@@ -81,7 +92,12 @@ export function ModalShell({
         }
         pressedOutsideRef.current = false;
       }}
-      className={`alauncher-dialog w-full ${maxWidth}`}
+      className={`alauncher-dialog ${maxWidth}`}
+      style={
+        {
+          '--dialog-max-w': MAX_WIDTH_MAP[maxWidth] || '38rem',
+        } as CSSProperties
+      }
     >
       {open && (
         <div className="w-full max-h-[88vh] flex flex-col overflow-hidden rounded-2xl modal-surface text-[var(--text-primary)]">

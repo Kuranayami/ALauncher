@@ -189,7 +189,7 @@ async def _download_release_asset(
                         sha.update(chunk)
                         fh.write(chunk)
                         if progress_cb and total > 0:
-                            pct = 0.1 + 0.72 * min(1.0, downloaded / total)
+                            pct = 10.0 + 72.0 * min(1.0, downloaded / total)
                             mb_done = downloaded / (1024 * 1024)
                             mb_tot = total / (1024 * 1024)
                             progress_cb(pct, f"Downloading update ({mb_done:.1f} / {mb_tot:.1f} MB)...")
@@ -412,7 +412,7 @@ async def apply_app_update(
     UPDATES_DIR.mkdir(parents=True, exist_ok=True)
 
     if progress_cb:
-        progress_cb(0.05, "Checking latest official release on GitHub...")
+        progress_cb(5.0, "Checking latest official release on GitHub...")
 
     info = await check_for_app_update()
     if info.get("error"):
@@ -445,7 +445,7 @@ async def apply_app_update(
             raise RuntimeError("Downloaded file is not a valid Windows executable.")
 
         if progress_cb:
-            progress_cb(0.92, f"Verified ALauncher v{latest}! Scheduling seamless restart...")
+            progress_cb(92.0, f"Verified ALauncher v{latest}! Scheduling seamless restart...")
 
         relaunch_args = [a for a in sys.argv[1:] if a in ("--web",)]
         _schedule_windows_exe_swap(
@@ -457,7 +457,7 @@ async def apply_app_update(
         )
 
         if progress_cb:
-            progress_cb(1.0, f"Restarting into ALauncher v{latest}...")
+            progress_cb(100.0, f"Restarting into ALauncher v{latest}...")
 
         if trigger_shutdown_cb:
             trigger_shutdown_cb()
@@ -489,7 +489,7 @@ async def apply_app_update(
         )
         stage_dir = UPDATES_DIR / f"extract-{latest}-{int(time.time())}"
         if progress_cb:
-            progress_cb(0.86, "Extracting verified Linux release...")
+            progress_cb(86.0, "Extracting verified Linux release...")
         await asyncio.to_thread(_safe_extract_tar_gz, staged_tar, stage_dir)
 
         # Unwrap top-level ALauncher-Linux-x64 folder if present
@@ -499,7 +499,7 @@ async def apply_app_update(
             raise RuntimeError("Linux release archive is missing the ALauncher executable.")
 
         if progress_cb:
-            progress_cb(0.95, f"Applying ALauncher v{latest} & restarting...")
+            progress_cb(95.0, f"Applying ALauncher v{latest} & restarting...")
         _schedule_linux_bundle_swap(source_root, install_dir, os.getpid())
 
         if trigger_shutdown_cb:
@@ -531,7 +531,7 @@ async def apply_app_update(
             return proc.returncode, proc.stdout or "", proc.stderr or ""
 
         if progress_cb:
-            progress_cb(0.20, "Pulling latest code from GitHub (git pull --ff-only)...")
+            progress_cb(20.0, "Pulling latest code from GitHub (git pull --ff-only)...")
         rc, _, err = await asyncio.to_thread(_run, ["git", "pull", "--ff-only", "origin", "main"], ROOT_DIR, 60)
         if rc != 0:
             raise RuntimeError(
@@ -539,7 +539,7 @@ async def apply_app_update(
             )
 
         if progress_cb:
-            progress_cb(0.45, "Updating Python dependencies...")
+            progress_cb(45.0, "Updating Python dependencies...")
         req_file = ROOT_DIR / "requirements.txt"
         if req_file.exists():
             await asyncio.to_thread(
@@ -553,13 +553,13 @@ async def apply_app_update(
         npm_bin = shutil.which("npm.cmd") if platform.system().lower() == "windows" else shutil.which("npm")
         if frontend_dir.exists() and npm_bin:
             if progress_cb:
-                progress_cb(0.70, "Rebuilding web UI (npm run build)...")
+                progress_cb(70.0, "Rebuilding web UI (npm run build)...")
             rc_b, _, err_b = await asyncio.to_thread(_run, [npm_bin, "run", "build"], frontend_dir, 180)
             if rc_b != 0:
                 raise RuntimeError(f"Frontend rebuild failed: {err_b.strip()[:300]}")
 
         if progress_cb:
-            progress_cb(1.0, f"Updated to ALauncher v{latest}! Restart ALauncher to apply backend changes.")
+            progress_cb(100.0, f"Updated to ALauncher v{latest}! Restart ALauncher to apply backend changes.")
 
         return {
             "updated": True,

@@ -43,6 +43,8 @@ export interface TailscaleStatus {
   windows_supported: boolean;
   backend_state: string;
   logged_in: boolean;
+  have_node_key?: boolean;
+  gui_running?: boolean;
   self_dns_name: string;
   self_ip?: string;
   self_hostname?: string;

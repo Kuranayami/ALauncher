@@ -132,6 +132,45 @@ def _find_tailscale_executable() -> Path | None:
     return None
 
 
+def _find_tailscale_gui_executable() -> Path | None:
+    """Locate the desktop Tailscale GUI app (`tailscale-ipn.exe` on Windows) so we can open it directly."""
+    if platform.system().lower() == "windows":
+        candidates = [
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tailscale" / "tailscale-ipn.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Tailscale" / "tailscale-ipn.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Tailscale" / "tailscale-ipn.exe",
+        ]
+        cli = _find_tailscale_executable()
+        if cli is not None:
+            candidates.insert(0, cli.parent / "tailscale-ipn.exe")
+        for c in candidates:
+            if c.exists() and c.is_file():
+                return c.resolve()
+    elif platform.system().lower() == "darwin":
+        mac_app = Path("/Applications/Tailscale.app")
+        if mac_app.exists():
+            return mac_app
+    return None
+
+
+def _is_tailscale_gui_running() -> bool:
+    if platform.system().lower() != "windows":
+        return False
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq tailscale-ipn.exe", "/NH"],
+            capture_output=True,
+            text=True,
+            timeout=4.0,
+            creationflags=creationflags,
+            env=clean_subprocess_env(),
+        )
+        return "tailscale-ipn.exe" in (proc.stdout or "").lower()
+    except Exception:
+        return False
+
+
 def _is_windows_10_or_later() -> bool:
     if platform.system().lower() != "windows":
         return False
@@ -173,10 +212,12 @@ class TailscaleManager:
     def get_status(self) -> dict[str, Any]:
         sys_name = platform.system().lower()
         exe = _find_tailscale_executable()
-        installed = exe is not None
+        installed = exe is not None or _find_tailscale_gui_executable() is not None
+        gui_running = _is_tailscale_gui_running()
         version = ""
         backend_state = "NotInstalled"
         logged_in = False
+        have_node_key = False
         self_dns_name = ""
         self_ip = ""
         self_hostname = ""
@@ -197,6 +238,7 @@ class TailscaleManager:
                 try:
                     data = json.loads(out_s)
                     backend_state = str(data.get("BackendState") or "Unknown")
+                    have_node_key = bool(data.get("HaveNodeKey"))
                     auth_url = str(data.get("AuthURL") or "")
                     self_node = data.get("Self") or {}
                     self_hostname = str(self_node.get("HostName") or "").strip()
@@ -247,6 +289,8 @@ class TailscaleManager:
             "windows_supported": _is_windows_10_or_later(),
             "backend_state": backend_state,
             "logged_in": logged_in,
+            "have_node_key": have_node_key,
+            "gui_running": gui_running,
             "self_dns_name": self_dns_name,
             "self_ip": self_ip,
             "self_hostname": self_hostname,
@@ -288,7 +332,7 @@ class TailscaleManager:
         validate_download_url(TAILSCALE_WIN_INSTALLER_URL)
         self._log("system", "Downloading official Tailscale Windows installer from pkgs.tailscale.com...")
         if progress_cb:
-            progress_cb(0.15, "Downloading official Tailscale Windows installer...")
+            progress_cb(15.0, "Downloading official Tailscale Windows installer...")
 
         tmp = installer_path.with_suffix(".exe.part")
         try:
@@ -309,7 +353,7 @@ class TailscaleManager:
                                 raise RuntimeError("Tailscale installer exceeded safety size limit.")
                             fh.write(chunk)
                             if progress_cb and total > 0:
-                                progress_cb(0.15 + 0.55 * min(1.0, done / total), "Downloading official Tailscale installer...")
+                                progress_cb(15.0 + 55.0 * min(1.0, done / total), "Downloading official Tailscale installer...")
             os.replace(tmp, installer_path)
         except Exception as exc:
             tmp.unlink(missing_ok=True)
@@ -323,7 +367,7 @@ class TailscaleManager:
             "Launching Tailscale installer (Windows will ask once for administrator approval for the network driver)...",
         )
         if progress_cb:
-            progress_cb(0.78, "Waiting for Windows administrator approval & Tailscale installation...")
+            progress_cb(78.0, "Waiting for Windows administrator approval & Tailscale installation...")
 
         def _run_installer() -> int:
             # Launch the official signed Tailscale setup executable; Windows UAC prompts once cleanly.
@@ -365,7 +409,7 @@ class TailscaleManager:
 
         now_installed = _find_tailscale_executable() is not None
         if progress_cb:
-            progress_cb(1.0, "Tailscale installed!" if now_installed else "Installer exited — click Re-check.")
+            progress_cb(100.0, "Tailscale installed!" if now_installed else "Installer exited — click Re-check.")
 
         if now_installed:
             self._log("system", "Official Tailscale Windows client installed successfully.")
@@ -384,8 +428,41 @@ class TailscaleManager:
             "message": "Automatic installation was canceled or did not complete. Use the official Tailscale download page and click Re-check once installed.",
         }
 
+    def launch_tailscale_app(self) -> dict[str, Any]:
+        """Launch the installed Tailscale desktop app (`tailscale-ipn.exe` on Windows) so it starts and reconnects cleanly."""
+        sys_name = platform.system().lower()
+        gui_exe = _find_tailscale_gui_executable()
+        launched = False
+
+        if sys_name == "windows" and gui_exe is not None:
+            if not _is_tailscale_gui_running():
+                try:
+                    subprocess.Popen(
+                        [str(gui_exe)],
+                        cwd=str(gui_exe.parent),
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200),
+                        env=clean_subprocess_env(),
+                        close_fds=True,
+                    )
+                    launched = True
+                    self._log("system", "Opened installed Tailscale app (tailscale-ipn.exe).")
+                except Exception as exc:
+                    self._log("warn", f"Could not launch tailscale-ipn.exe: {exc}")
+            else:
+                self._log("info", "Tailscale app (tailscale-ipn.exe) is already running.")
+        elif sys_name == "darwin" and gui_exe is not None:
+            try:
+                subprocess.Popen(["open", "-a", str(gui_exe)], env=clean_subprocess_env())
+                launched = True
+            except Exception:
+                pass
+        return {"launched": launched, "gui_executable": str(gui_exe) if gui_exe else None}
+
     async def trigger_browser_login(self) -> dict[str, Any]:
-        """Trigger one-time Tailscale sign-in in the user's browser without hanging indefinitely."""
+        """Open Tailscale app if closed, reconnect if already signed in, or open browser login if needed."""
         exe = _find_tailscale_executable()
         if not exe:
             raise FileNotFoundError(
@@ -396,6 +473,27 @@ class TailscaleManager:
         if status.get("logged_in"):
             self._log("info", "Tailscale is already signed in and connected.")
             return {"logged_in": True, "auth_url": "", "opened_browser": False, "status": status}
+
+        # On Windows, if Tailscale GUI isn't open yet (BackendState == NoState), launch tailscale-ipn.exe first!
+        if status.get("backend_state") in ("NoState", "Stopped", "Starting") or not status.get("gui_running"):
+            await asyncio.to_thread(self.launch_tailscale_app)
+            for _ in range(10):
+                await asyncio.sleep(0.8)
+                status = await asyncio.to_thread(self.get_status)
+                if status.get("logged_in"):
+                    self._log("system", "Tailscale app connected automatically!")
+                    return {"logged_in": True, "auth_url": "", "opened_browser": False, "status": status}
+                if status.get("backend_state") in ("NeedsLogin", "Stopped"):
+                    break
+
+        if status.get("backend_state") == "Stopped" and status.get("have_node_key"):
+            self._log("system", "Reconnecting existing Tailscale account...")
+            await asyncio.to_thread(_run_cli, exe, ["up", "--accept-dns=true"], 8.0)
+            await asyncio.sleep(1.0)
+            status = await asyncio.to_thread(self.get_status)
+            if status.get("logged_in"):
+                self._log("system", "Tailscale reconnected!")
+                return {"logged_in": True, "auth_url": "", "opened_browser": False, "status": status}
 
         self._log("system", "Starting one-time Tailscale browser sign-in...")
 
@@ -417,7 +515,6 @@ class TailscaleManager:
                     try:
                         out, err = proc.communicate(timeout=4.5)
                     except subprocess.TimeoutExpired:
-                        # Process stays waiting for browser sign-in — check status --json for AuthURL
                         return ""
                     combined = f"{out}\n{err}"
                     m = re.search(r"https://login\.tailscale\.com/[^\s\"'<>]+", combined)
@@ -428,6 +525,8 @@ class TailscaleManager:
             auth_url = await asyncio.to_thread(_kick_login)
             if not auth_url:
                 refreshed = await asyncio.to_thread(self.get_status)
+                if refreshed.get("logged_in"):
+                    return {"logged_in": True, "auth_url": "", "opened_browser": False, "status": refreshed}
                 auth_url = str(refreshed.get("auth_url") or "")
 
         opened = False
@@ -487,15 +586,15 @@ class TailscaleManager:
         4) Once Tailscale is running with a full `.ts.net` MagicDNS domain, auto-fills & saves server settings.
         """
         if progress_cb:
-            progress_cb(0.05, "Scanning PC for Tailscale...")
+            progress_cb(8.0, "Scanning PC for Tailscale...")
         status = await asyncio.to_thread(self.get_status)
 
-        # Step 1: Install automatically if missing
+        # Step 1: Install automatically in background if NOT on this machine
         if not status.get("installed"):
-            self._log("system", "Tailscale not detected — starting automatic download & installation...")
+            self._log("system", "Tailscale not detected — downloading & installing in the background...")
             install_res = await self.install_client(
                 progress_cb=(
-                    (lambda p, m: progress_cb(0.08 + p * 0.42, m)) if progress_cb else None
+                    (lambda p, m: progress_cb(10.0 + (p / 100.0) * 42.0, m)) if progress_cb else None
                 )
             )
             status = await asyncio.to_thread(self.get_status)
@@ -512,10 +611,33 @@ class TailscaleManager:
                     ),
                 }
 
-        # Step 2: Sign in automatically if not yet connected
+        # Step 2: Tailscale IS installed -> open the Tailscale desktop app first!
         if not status.get("logged_in"):
             if progress_cb:
-                progress_cb(0.55, "Opening browser for one-time Tailscale sign-in...")
+                progress_cb(35.0, "Tailscale detected! Opening Tailscale app...")
+            await asyncio.to_thread(self.launch_tailscale_app)
+
+            # Give tailscale-ipn.exe up to ~8s to start & automatically reconnect an existing account
+            for tick in range(10):
+                await asyncio.sleep(0.8)
+                status = await asyncio.to_thread(self.get_status)
+                if status.get("logged_in") and status.get("self_dns_name"):
+                    break
+                if status.get("backend_state") == "Stopped" and status.get("have_node_key"):
+                    if progress_cb:
+                        progress_cb(52.0, "Tailscale app opened — reconnecting your account...")
+                    exe = _find_tailscale_executable()
+                    if exe:
+                        await asyncio.to_thread(_run_cli, exe, ["up", "--accept-dns=true"], 8.0)
+                elif status.get("backend_state") == "NeedsLogin":
+                    break
+                elif progress_cb and tick == 3:
+                    progress_cb(45.0, "Starting Tailscale service...")
+
+        # Step 3: Only open browser sign-in if Tailscale actually needs login
+        if not status.get("logged_in"):
+            if progress_cb:
+                progress_cb(58.0, "Opening browser for one-time Tailscale sign-in...")
             await self.trigger_browser_login()
 
             deadline = asyncio.get_running_loop().time() + max(10, login_wait_seconds)
@@ -524,14 +646,13 @@ class TailscaleManager:
                 if status.get("logged_in") and status.get("self_dns_name"):
                     break
                 if status.get("logged_in") and not status.get("self_dns_name"):
-                    # Wait a moment for MagicDNS name to populate after Running
                     if progress_cb:
-                        progress_cb(0.85, "Signed in! Detecting full .ts.net MagicDNS domain...")
+                        progress_cb(85.0, "Signed in! Detecting full .ts.net MagicDNS domain...")
                 else:
                     if progress_cb:
                         progress_cb(
-                            0.68,
-                            "Waiting for Tailscale browser sign-in... Finish signing in and ALauncher will auto-fill your server settings.",
+                            68.0,
+                            "Waiting for Tailscale sign-in... Finish signing in and ALauncher will auto-fill your server settings.",
                         )
                 await asyncio.sleep(2.0)
 
@@ -564,7 +685,7 @@ class TailscaleManager:
             }
 
         if progress_cb:
-            progress_cb(0.92, f"Connected as {dns_name} — auto-filling server settings...")
+            progress_cb(92.0, f"Connected as {dns_name} — auto-filling server settings...")
 
         auto_filled: dict[str, Any] = {}
         if on_ready_cb is not None:
@@ -572,7 +693,7 @@ class TailscaleManager:
 
         self._log("system", f"Tailscale auto-setup complete! Detected {dns_name} and auto-filled server settings.")
         if progress_cb:
-            progress_cb(1.0, f"Tailscale ready ({dns_name}) — settings auto-filled!")
+            progress_cb(100.0, f"Tailscale ready ({dns_name}) — settings auto-filled!")
 
         return {
             "ready": True,

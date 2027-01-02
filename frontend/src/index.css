@@ -390,6 +390,7 @@ dialog.alauncher-dialog {
   border: none;
   background: transparent;
   color: var(--text-primary);
+  width: min(var(--dialog-max-w, 38rem), calc(100vw - 2rem));
   max-width: calc(100vw - 2rem);
   max-height: calc(100svh - 2rem);
   overflow: visible;

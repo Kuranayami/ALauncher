@@ -93,7 +93,7 @@ export function AppUpdateModal({
               <p className="text-xs text-[var(--text-secondary)]">
                 Current version:{' '}
                 <code className="font-mono text-[var(--text-primary)]">
-                  v{updateInfo?.current_version || '1.3.2'}
+                  v{updateInfo?.current_version || '1.3.3'}
                 </code>{' '}
                 · {modeLabel}
               </p>
@@ -178,7 +178,7 @@ export function AppUpdateModal({
                 You&apos;re up to date!
               </div>
               <p className="text-xs text-[var(--text-secondary)]">
-                ALauncher <code className="font-mono text-[var(--text-primary)]">v{updateInfo?.current_version || '1.3.2'}</code> is the latest official release.
+                ALauncher <code className="font-mono text-[var(--text-primary)]">v{updateInfo?.current_version || '1.3.3'}</code> is the latest official release.
               </p>
             </div>
           )}
@@ -202,14 +202,14 @@ export function AppUpdateModal({
                   <span>{activeUpdateTask.message || activeUpdateTask.title}</span>
                 </span>
                 <span className="font-mono text-[11px]">
-                  {Math.round((activeUpdateTask.progress || 0) * 100)}%
+                  {Math.round(activeUpdateTask.progress || 0)}%
                 </span>
               </div>
               {isRunningTask && (
                 <div className="h-1.5 rounded-full bg-[var(--bg-chip)] overflow-hidden">
                   <div
                     className="h-full rounded-full accent-bar transition-[width] duration-200"
-                    style={{ width: `${Math.max(8, Math.round((activeUpdateTask.progress || 0) * 100))}%` }}
+                    style={{ width: `${Math.max(8, Math.round(activeUpdateTask.progress || 0))}%` }}
                   />
                 </div>
               )}

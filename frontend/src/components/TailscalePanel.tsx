@@ -442,7 +442,11 @@ export function TailscalePanel({
               </span>
             ) : installed ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-200 border border-amber-500/35">
-                Needs Sign-In
+                {tsStatus?.have_node_key ||
+                tsStatus?.backend_state === 'NoState' ||
+                tsStatus?.backend_state === 'Stopped'
+                  ? 'Installed · App Closed'
+                  : 'Needs Sign-In'}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--bg-chip)] text-[var(--text-muted)] border border-[var(--border-subtle)]">
@@ -482,7 +486,15 @@ export function TailscalePanel({
               ) : (
                 <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
               )}
-              <span>{autoSetupActive ? 'Waiting for Sign-In...' : 'Auto-Setup & Sign In'}</span>
+              <span>
+                {autoSetupActive
+                  ? 'Connecting Tailscale...'
+                  : tsStatus?.have_node_key ||
+                      tsStatus?.backend_state === 'NoState' ||
+                      tsStatus?.backend_state === 'Stopped'
+                    ? 'Open & Connect Tailscale'
+                    : 'Auto-Setup & Sign In'}
+              </span>
             </button>
           ) : (
             <button

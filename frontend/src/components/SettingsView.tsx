@@ -351,7 +351,7 @@ export function SettingsView({
                 Software Updates
               </h2>
               <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-[var(--bg-chip)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-                v{systemInfo?.version || '1.3.2'}
+                v{systemInfo?.version || '1.3.3'}
               </span>
               {updateInfo?.update_available && (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/18 text-emerald-300 border border-emerald-500/35">

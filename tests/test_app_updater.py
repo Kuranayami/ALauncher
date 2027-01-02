@@ -61,7 +61,7 @@ class AppUpdaterTests(unittest.TestCase):
         self.assertIsNone(select_release_asset(assets, "git_source"))
 
     def test_safe_extract_tar_gz_blocks_traversal_and_extracts_valid(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             tmp_path = Path(tmp)
 
             # 1. Valid archive succeeds
@@ -152,7 +152,7 @@ class AppUpdaterTests(unittest.TestCase):
 
         from backend import app_updater
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             tmp_path = Path(tmp)
             target_exe = tmp_path / "ALauncher.exe"
             staged_exe = tmp_path / "ALauncher-new.exe"
