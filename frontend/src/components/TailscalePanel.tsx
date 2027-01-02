@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Check,
   ChevronDown,
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
@@ -17,10 +18,11 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
+  Sparkles,
   Terminal,
   Trash2,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type {
   PlayitStatus,
@@ -69,18 +71,63 @@ export function TailscalePanel({
   const [diag, setDiag] = useState<TailscaleDiagnoseResult | null>(null);
   const [wizardTarget, setWizardTarget] = useState<TailscaleJoinTarget | null>(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [autoSetupActive, setAutoSetupActive] = useState(false);
+  const [autoSetupMessage, setAutoSetupMessage] = useState('');
+  const [awaitingClipboardShare, setAwaitingClipboardShare] = useState(false);
+  const autoFilledServersRef = useRef<Set<string>>(new Set());
 
-  const loadStatus = useCallback(async (silent = false) => {
-    if (!silent) setLoadingStatus(true);
-    try {
-      const st = await api.getTailscaleStatus();
-      setTsStatus(st);
-    } catch {
-      // ignore transient error
-    } finally {
-      if (!silent) setLoadingStatus(false);
-    }
-  }, []);
+  const applyAutoFill = useCallback(
+    async (opts: { serverId?: string | null; applyAll?: boolean; quiet?: boolean } = {}) => {
+      try {
+        const res = await api.autoFillTailscale({
+          server_id: opts.serverId ?? selectedServer?.id ?? null,
+          apply_all: Boolean(opts.applyAll),
+          enable_tailscale: true,
+        });
+        setTsStatus(res.status);
+        for (const srv of res.updated_servers) {
+          autoFilledServersRef.current.add(srv.id);
+          onServerUpdated(srv);
+        }
+        if (res.domain) {
+          setDomainInput(res.domain);
+          setTailscaleEnabled(true);
+        }
+        if (!opts.quiet) {
+          const count = res.updated_servers.length;
+          onNotify(
+            count > 1
+              ? `Auto-filled ${res.domain} and enabled Tailscale on all ${count} servers!`
+              : `Auto-filled ${res.domain} and enabled Tailscale!`,
+            'success'
+          );
+        }
+        return true;
+      } catch (err) {
+        if (!opts.quiet) {
+          onNotify((err as Error).message, 'error');
+        }
+        return false;
+      }
+    },
+    [onNotify, onServerUpdated, selectedServer?.id]
+  );
+
+  const loadStatus = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoadingStatus(true);
+      try {
+        const st = await api.getTailscaleStatus();
+        setTsStatus(st);
+        return st;
+      } catch {
+        return null;
+      } finally {
+        if (!silent) setLoadingStatus(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     loadStatus();
@@ -102,16 +149,170 @@ export function TailscalePanel({
     setDiag(null);
   }, [selectedServer?.id, selectedServer?.connection_methods?.tailscale_domain, selectedServer?.connection_methods?.playit_enabled, selectedServer?.connection_methods?.tailscale_enabled]);
 
-  const handleInstall = async () => {
-    setBusy('install');
+  // Whenever Tailscale is signed in with a full .ts.net domain and the selected server has no domain yet,
+  // automatically fill & save Per-Server Connection Settings once so the owner doesn't have to type it manually.
+  useEffect(() => {
+    if (!selectedServer || !tsStatus?.logged_in || !tsStatus.self_dns_name) return;
+    const existingDomain = (selectedServer.connection_methods?.tailscale_domain || '').trim();
+    if (existingDomain || autoFilledServersRef.current.has(selectedServer.id)) return;
+    autoFilledServersRef.current.add(selectedServer.id);
+    applyAutoFill({ serverId: selectedServer.id, applyAll: false, quiet: false });
+  }, [
+    selectedServer?.id,
+    selectedServer?.connection_methods?.tailscale_domain,
+    tsStatus?.logged_in,
+    tsStatus?.self_dns_name,
+    applyAutoFill,
+  ]);
+
+  // While Auto-Setup is running (installing Tailscale or waiting for browser sign-in), poll every 2.5s
+  // and immediately auto-fill & save all settings as soon as Tailscale reports ready!
+  useEffect(() => {
+    if (!autoSetupActive) return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      if (cancelled) return;
+      const st = await loadStatus(true);
+      if (!st || cancelled) return;
+      if (!st.installed) {
+        setAutoSetupMessage(
+          'Downloading & installing official Tailscale client... Approve the one-time Windows UAC prompt if shown.'
+        );
+      } else if (!st.logged_in) {
+        setAutoSetupMessage(
+          'Tailscale is installed! Finish signing in inside your browser — ALauncher will auto-fill your settings the moment you connect.'
+        );
+      } else if (st.self_dns_name) {
+        setAutoSetupActive(false);
+        setAutoSetupMessage('');
+        await applyAutoFill({
+          serverId: selectedServer?.id ?? null,
+          applyAll: servers.length > 1,
+          quiet: false,
+        });
+      } else {
+        setAutoSetupMessage(
+          'Signed into Tailscale! Waiting for MagicDNS .ts.net domain...'
+        );
+      }
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [autoSetupActive, loadStatus, applyAutoFill, selectedServer?.id, servers.length]);
+
+  const saveShareLinkDirect = useCallback(
+    async (rawLink: string) => {
+      if (!selectedServer) return false;
+      const trimmed = rawLink.trim();
+      if (!trimmed.startsWith('https://login.tailscale.com/')) {
+        return false;
+      }
+      setSaving(true);
+      try {
+        const res = await api.updateServerConnectionMethods(selectedServer.id, {
+          playit_enabled: playitEnabled,
+          tailscale_enabled: true,
+          tailscale_domain: (domainInput.trim() || tsStatus?.self_dns_name || '').trim(),
+          tailscale_invite_url: trimmed,
+        });
+        onServerUpdated(res.server);
+        setTailscaleEnabled(true);
+        if (res.server.connection_methods?.tailscale_domain) {
+          setDomainInput(res.server.connection_methods.tailscale_domain);
+        }
+        setInviteInput('');
+        setAwaitingClipboardShare(false);
+        onNotify(
+          `Captured & saved Tailscale share link for "${selectedServer.name}"!`,
+          'success'
+        );
+        return true;
+      } catch (err) {
+        onNotify((err as Error).message, 'error');
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [
+      selectedServer,
+      playitEnabled,
+      domainInput,
+      tsStatus?.self_dns_name,
+      onServerUpdated,
+      onNotify,
+    ]
+  );
+
+  // Auto-capture Tailscale share link from clipboard when user returns from the Tailscale Share page
+  useEffect(() => {
+    if (!awaitingClipboardShare) return;
+    const onFocus = async () => {
+      try {
+        const clip = (await navigator.clipboard.readText()).trim();
+        if (clip.startsWith('https://login.tailscale.com/')) {
+          await saveShareLinkDirect(clip);
+        }
+      } catch {
+        // Clipboard permission may require an explicit click on "Paste & Save"
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [awaitingClipboardShare, saveShareLinkDirect]);
+
+  const handleAutoSetup = async () => {
+    setBusy('autosetup');
     try {
-      await api.installTailscale();
+      const current = await loadStatus(true);
+      // Fast path: already installed & signed in with MagicDNS domain -> auto-fill immediately!
+      if (current?.installed && current?.logged_in && current?.self_dns_name) {
+        await applyAutoFill({
+          serverId: selectedServer?.id ?? null,
+          applyAll: false,
+          quiet: false,
+        });
+        return;
+      }
+
+      await api.autoSetupTailscale({
+        server_id: selectedServer?.id ?? null,
+        apply_all: servers.length > 1,
+        enable_tailscale: true,
+      });
       onTasksStarted();
+      setAutoSetupActive(true);
+      setAutoSetupMessage(
+        current?.installed
+          ? 'Opening browser for one-time Tailscale sign-in... ALauncher will auto-fill your server settings as soon as you connect.'
+          : 'Downloading official Tailscale client — approve the one-time Windows UAC prompt, then sign in once in your browser.'
+      );
       onNotify(
-        'Downloading official Tailscale client — Windows will ask once for administrator approval.',
+        current?.installed
+          ? 'Auto-Setup started! Finish signing into Tailscale in your browser — ALauncher will fill everything automatically.'
+          : 'Auto-Setup started! Downloading Tailscale — Windows will ask once for administrator approval.',
         'success'
       );
-      window.setTimeout(() => loadStatus(true), 6000);
+    } catch (err) {
+      setAutoSetupActive(false);
+      setAutoSetupMessage('');
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleOpenShareConsole = async () => {
+    setBusy('share_console');
+    try {
+      await api.openTailscaleShareConsole();
+      setAwaitingClipboardShare(true);
+      onNotify(
+        'Opened your Tailscale machine page! Click Share → Copy invite link, then switch back (or click Paste & Save).',
+        'success'
+      );
     } catch (err) {
       onNotify((err as Error).message, 'error');
     } finally {
@@ -119,21 +320,22 @@ export function TailscalePanel({
     }
   };
 
-  const handleLogin = async () => {
-    setBusy('login');
+  const handlePasteAndSaveInvite = async () => {
     try {
-      const res = await api.loginTailscale();
-      setTsStatus(res.status);
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (!clip.startsWith('https://login.tailscale.com/')) {
+        onNotify(
+          'Clipboard does not contain a https://login.tailscale.com/... share link yet. Click "Get Share Link" to copy one from Tailscale.',
+          'error'
+        );
+        return;
+      }
+      await saveShareLinkDirect(clip);
+    } catch {
       onNotify(
-        res.logged_in
-          ? 'Already signed into Tailscale!'
-          : 'Opened browser for one-time Tailscale sign-in.',
-        'success'
+        'Could not read clipboard automatically — paste the link into the box with Ctrl+V to auto-save.',
+        'error'
       );
-    } catch (err) {
-      onNotify((err as Error).message, 'error');
-    } finally {
-      setBusy(null);
     }
   };
 
@@ -257,32 +459,56 @@ export function TailscalePanel({
           {!installed ? (
             <button
               type="button"
-              disabled={busy === 'install'}
-              onClick={handleInstall}
+              disabled={busy === 'autosetup' || autoSetupActive}
+              onClick={handleAutoSetup}
               className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
             >
-              {busy === 'install' ? (
+              {busy === 'autosetup' || autoSetupActive ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
               ) : (
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
               )}
-              <span>Install Tailscale</span>
+              <span>{autoSetupActive ? 'Setting Up Tailscale...' : 'Auto-Setup Tailscale'}</span>
             </button>
           ) : !loggedIn ? (
             <button
               type="button"
-              disabled={busy === 'login'}
-              onClick={handleLogin}
+              disabled={busy === 'autosetup' || autoSetupActive}
+              onClick={handleAutoSetup}
               className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
             >
-              {busy === 'login' ? (
+              {busy === 'autosetup' || autoSetupActive ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
               ) : (
                 <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
               )}
-              <span>Sign In in Browser</span>
+              <span>{autoSetupActive ? 'Waiting for Sign-In...' : 'Auto-Setup & Sign In'}</span>
             </button>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              disabled={busy === 'autosetup' || !selectedServer}
+              onClick={() =>
+                applyAutoFill({ serverId: selectedServer?.id ?? null, applyAll: false })
+              }
+              className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Auto-Fill &amp; Save</span>
+            </button>
+          )}
+
+          {loggedIn && servers.length > 1 && (
+            <button
+              type="button"
+              disabled={busy === 'autosetup'}
+              onClick={() => applyAutoFill({ applyAll: true })}
+              className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 accent-text" aria-hidden="true" />
+              <span>Auto-Fill All ({servers.length})</span>
+            </button>
+          )}
 
           <a
             href={tsStatus?.download_page_url || 'https://tailscale.com/download/windows'}
@@ -305,6 +531,33 @@ export function TailscalePanel({
           </button>
         </div>
       </div>
+
+      {/* Live Auto-Setup Progress Banner */}
+      {autoSetupActive && (
+        <div className="p-4 rounded-2xl bg-emerald-500/12 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Loader2 className="w-5 h-5 text-emerald-400 animate-spin shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[var(--text-primary)]">
+                Auto-Setup in Progress — Monitoring Tailscale
+              </div>
+              <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                {autoSetupMessage}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setAutoSetupActive(false);
+              setAutoSetupMessage('');
+            }}
+            className="btn-secondary px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer"
+          >
+            Stop Waiting
+          </button>
+        </div>
+      )}
 
       {/* 3-Step Visual Progress Bar (reuses PlayitView pattern) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -503,42 +756,83 @@ export function TailscalePanel({
                 >
                   Reusable Tailscale Share Link (treated like a password — never logged)
                 </label>
-                {cm?.has_tailscale_invite && (
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                        cm.tailscale_invite_possibly_expired
-                          ? 'bg-rose-500/15 text-rose-300 border border-rose-500/35'
-                          : 'accent-pill'
-                      }`}
-                    >
-                      {cm.tailscale_invite_possibly_expired
-                        ? `Saved (${cm.tailscale_invite_days_old}d old — may be expired!)`
-                        : `Saved (${cm.tailscale_invite_days_old}d old · up to 1,000 uses)`}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={handleClearInvite}
-                      aria-label="Remove saved Tailscale share link"
-                      className="btn-danger inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" aria-hidden="true" />
-                      <span>Remove</span>
-                    </button>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy === 'share_console'}
+                    onClick={handleOpenShareConsole}
+                    className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  >
+                    <ExternalLink className="w-3 h-3 accent-text" aria-hidden="true" />
+                    <span>Get Share Link</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handlePasteAndSaveInvite}
+                    className="btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  >
+                    <ClipboardPaste className="w-3 h-3 accent-text" aria-hidden="true" />
+                    <span>Paste &amp; Save</span>
+                  </button>
+                  {cm?.has_tailscale_invite && (
+                    <>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                          cm.tailscale_invite_possibly_expired
+                            ? 'bg-rose-500/15 text-rose-300 border border-rose-500/35'
+                            : 'accent-pill'
+                        }`}
+                      >
+                        {cm.tailscale_invite_possibly_expired
+                          ? `Saved (${cm.tailscale_invite_days_old}d old — may be expired!)`
+                          : `Saved (${cm.tailscale_invite_days_old}d old · up to 1,000 uses)`}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={handleClearInvite}
+                        aria-label="Remove saved Tailscale share link"
+                        className="btn-danger inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                        <span>Remove</span>
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
+              {awaitingClipboardShare && (
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-200 flex items-center justify-between gap-2">
+                  <span>
+                    In Tailscale Admin, click <strong>Share → Generate &amp; copy invite link</strong>. When you switch back here (or click <strong>Paste &amp; Save</strong>), ALauncher saves it automatically!
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAwaitingClipboardShare(false)}
+                    className="text-[11px] underline text-[var(--text-secondary)] cursor-pointer shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
               <div className="relative">
                 <input
                   id="ts-panel-invite"
                   type={showInvite ? 'text' : 'password'}
                   value={inviteInput}
                   onChange={(e) => setInviteInput(e.target.value)}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData.getData('text').trim();
+                    if (pasted.startsWith('https://login.tailscale.com/')) {
+                      e.preventDefault();
+                      saveShareLinkDirect(pasted);
+                    }
+                  }}
                   placeholder={
                     cm?.has_tailscale_invite
                       ? 'Leave blank to keep saved share link, or paste a fresh https://login.tailscale.com/... link to replace it'
-                      : 'https://login.tailscale.com/admin/invite/...'
+                      : 'Click "Get Share Link" above or paste https://login.tailscale.com/admin/invite/... (auto-saves on paste)'
                   }
                   className="input-field w-full pr-10 px-3.5 py-2.5 rounded-xl text-xs font-mono"
                 />

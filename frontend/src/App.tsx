@@ -466,7 +466,7 @@ export default function App() {
         {/* Architectural Top Bar */}
         <TopBar
           theme={theme}
-          appVersion={systemInfo?.version || '1.3.0'}
+          appVersion={systemInfo?.version || '1.3.1'}
           pageLabel={pageLabel}
           javaCount={systemInfo?.java_count ?? 0}
           runningCount={runningCount}

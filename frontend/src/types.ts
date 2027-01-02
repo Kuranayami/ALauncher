@@ -44,9 +44,12 @@ export interface TailscaleStatus {
   backend_state: string;
   logged_in: boolean;
   self_dns_name: string;
+  self_ip?: string;
+  self_hostname?: string;
   magic_dns_enabled: boolean;
   tailnet_name: string;
   auth_url: string;
+  share_console_url?: string;
   direct_peers: number;
   relayed_peers: number;
   download_page_url: string;
@@ -580,6 +583,8 @@ export interface PublicServerListing {
   tailscale_enabled?: boolean;
   tailscale_domain?: string;
   tailscale_address?: string;
+  tailscale_invite_url?: string;
+  has_tailscale_invite?: boolean;
   bedrock_address?: string;
   loader: LoaderType | string;
   mc_version: string;
@@ -609,9 +614,13 @@ export interface PublicServersResponse {
 export interface ServerVisibilityResponse {
   visibility: 'private' | 'public';
   needs_playit: boolean;
+  needs_tunnel?: boolean;
   playit_installed?: boolean;
   playit_running?: boolean;
   playit_phase?: string;
+  tailscale_installed?: boolean;
+  tailscale_logged_in?: boolean;
+  tailscale_self_dns_name?: string;
   message?: string;
   published_remote?: boolean;
   remote_error?: string | null;

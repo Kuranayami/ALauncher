@@ -22,6 +22,11 @@ from .playit_manager import playit_manager
 from .process_manager import process_manager
 from .security import sanitize_single_line
 from .server_properties import read_server_properties
+from .tailscale_manager import (
+    tailscale_manager,
+    validate_tailscale_domain,
+    validate_tailscale_invite_url,
+)
 
 _HOST_PORT_RE = re.compile(r"^[a-zA-Z0-9.-]+(?::\d{1,5})?$")
 
@@ -104,9 +109,20 @@ async def build_public_listing_payload(server_id: str, *, include_mods: bool = T
     tailscale_enabled = bool(cm.get("tailscale_enabled", False))
     ts_domain = str(cm.get("tailscale_domain") or "").strip().rstrip(".").lower()
     ts_address = f"{ts_domain}:{server_port}" if ts_domain else ""
+    raw_ts_invite = str(cm.get("tailscale_invite_url") or "").strip()
+    ts_invite_url = ""
+    if tailscale_enabled and raw_ts_invite:
+        try:
+            ts_invite_url = validate_tailscale_invite_url(raw_ts_invite)
+        except ValueError:
+            ts_invite_url = ""
 
-    playit_address = (live_java or str(record.get("public_address") or "").strip()) if playit_enabled else ""
-    address = playit_address or (ts_address if tailscale_enabled else "")
+    saved_pub_addr = str(record.get("public_address") or "").strip()
+    playit_address = (
+        live_java
+        or (saved_pub_addr if not saved_pub_addr.lower().split(":")[0].endswith(".ts.net") else "")
+    ) if playit_enabled else ""
+    address = playit_address or (ts_address if tailscale_enabled else "") or saved_pub_addr
     bedrock_address = (live_bedrock or str(record.get("public_bedrock_address") or "").strip()) if playit_enabled else ""
 
     max_players = 20
@@ -166,6 +182,8 @@ async def build_public_listing_payload(server_id: str, *, include_mods: bool = T
         "tailscale_enabled": tailscale_enabled,
         "tailscale_domain": ts_domain if tailscale_enabled else "",
         "tailscale_address": ts_address if tailscale_enabled else "",
+        "tailscale_invite_url": ts_invite_url if tailscale_enabled else "",
+        "has_tailscale_invite": bool(ts_invite_url) if tailscale_enabled else False,
         "bedrock_address": bedrock_address,
         "loader": str(record.get("loader") or "vanilla"),
         "mc_version": str(record.get("mc_version") or ""),
@@ -233,6 +251,9 @@ async def set_server_visibility(
     *,
     description: str | None = None,
     custom_address: str | None = None,
+    publish_via: str = "auto",
+    tailscale_domain: str | None = None,
+    tailscale_invite_url: str | None = None,
 ) -> dict[str, Any]:
     record = get_server_record(server_id)
     if not record:
@@ -248,30 +269,70 @@ async def set_server_visibility(
         return {
             "visibility": "private",
             "needs_playit": False,
+            "needs_tunnel": False,
             "published_remote": False,
             "server": record,
         }
 
-    # visibility == "public"
+    # visibility == "public" — supports playit.gg, Tailscale (.ts.net), or both side by side!
+    server_port = int(record.get("port") or 25565)
     crossplay_cfg = record.get("crossplay") or {}
     bedrock_port = int(crossplay_cfg.get("bedrock_port") or 19132) if crossplay_cfg.get("enabled") else None
-    live_java, live_bedrock = pick_live_playit_addresses(int(record.get("port") or 25565), bedrock_port)
-    chosen_address = (custom_address or "").strip() or live_java
+    live_java, live_bedrock = pick_live_playit_addresses(server_port, bedrock_port)
+
+    cm = dict(record.get("connection_methods") or {})
+    cm.setdefault("playit_enabled", True)
+    cm.setdefault("tailscale_enabled", False)
+
+    # Apply any Tailscale fields submitted directly from the Go Public modal
+    if tailscale_domain is not None and tailscale_domain.strip():
+        cm["tailscale_domain"] = validate_tailscale_domain(tailscale_domain)
+        cm["tailscale_enabled"] = True
+    if tailscale_invite_url is not None and tailscale_invite_url.strip():
+        cm["tailscale_invite_url"] = validate_tailscale_invite_url(tailscale_invite_url)
+        cm["tailscale_invite_updated_at"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        cm["tailscale_enabled"] = True
+
+    if publish_via == "tailscale":
+        cm["tailscale_enabled"] = True
+        if not cm.get("tailscale_domain"):
+            ts_st = tailscale_manager.get_status()
+            if ts_st.get("logged_in") and ts_st.get("self_dns_name"):
+                cm["tailscale_domain"] = str(ts_st["self_dns_name"]).strip().lower()
+        # If playit isn't running, default to Tailscale-only when owner explicitly chose Publish via Tailscale
+        if not live_java and not (custom_address or "").strip():
+            cm["playit_enabled"] = False
+
+    record["connection_methods"] = cm
+
+    ts_domain = str(cm.get("tailscale_domain") or "").strip().rstrip(".").lower()
+    ts_address = f"{ts_domain}:{server_port}" if (cm.get("tailscale_enabled") and ts_domain) else ""
+    playit_candidate = (custom_address or "").strip() or (live_java if cm.get("playit_enabled", True) else "")
+
+    if publish_via == "tailscale":
+        chosen_address = ts_address
+    else:
+        chosen_address = playit_candidate or ts_address
 
     if not chosen_address:
         st = playit_manager.get_status()
+        ts_st = tailscale_manager.get_status()
         return {
             "visibility": record.get("visibility", "private"),
             "needs_playit": True,
+            "needs_tunnel": True,
             "playit_installed": bool(st.get("installed")),
             "playit_running": bool(st.get("running")),
             "playit_phase": st.get("phase", "offline"),
-            "message": "Start your playit.gg tunnel first so players get a safe public join address without exposing your home IP.",
+            "tailscale_installed": bool(ts_st.get("installed")),
+            "tailscale_logged_in": bool(ts_st.get("logged_in")),
+            "tailscale_self_dns_name": str(ts_st.get("self_dns_name") or ""),
+            "message": "Start playit.gg (recommended for public players) or enable Tailscale (.ts.net + reusable share link) to publish your server.",
         }
 
     if not is_safe_public_address(chosen_address):
         raise ValueError(
-            "Public address must be a valid public domain (like analyzing-polo.tun.ply.gg) — local or private LAN IPs are blocked for safety."
+            "Public address must be a valid public tunnel or .ts.net domain (like analyzing-polo.tun.ply.gg or host-pc.tail1234.ts.net:25565) — local or private LAN IPs are blocked for safety."
         )
 
     if not record.get("public_listing_id"):
@@ -302,6 +363,7 @@ async def set_server_visibility(
     return {
         "visibility": "public",
         "needs_playit": False,
+        "needs_tunnel": False,
         "published_remote": published_remote,
         "remote_error": remote_error,
         "listing": listing,

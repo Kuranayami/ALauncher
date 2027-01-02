@@ -126,6 +126,7 @@ from .models import (
     ServerConnectionMethodsRequest,
     ServerVisibilityRequest,
     SettingsUpdateRequest,
+    TailscaleAutoSetupRequest,
     TailscaleDiagnoseRequest,
     TailscaleOpenInviteRequest,
     UpdateServerConfigRequest,
@@ -247,7 +248,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ALauncher API",
-    version="1.3.0",
+    version="1.3.1",
     description="Local Minecraft Server Launcher supporting Vanilla, Fabric, Forge, NeoForge, Paper, custom mods & modpacks.",
     lifespan=lifespan,
 )
@@ -2833,6 +2834,9 @@ async def api_set_server_visibility(
             req.visibility,
             description=req.description,
             custom_address=req.custom_address,
+            publish_via=req.publish_via,
+            tailscale_domain=req.tailscale_domain,
+            tailscale_invite_url=req.tailscale_invite_url,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -2979,9 +2983,11 @@ async def api_tailscale_login() -> dict[str, Any]:
 
 @app.post("/api/tailscale/open-invite")
 async def api_tailscale_open_invite(req: TailscaleOpenInviteRequest) -> dict[str, Any]:
-    record, _ = _require_server(req.server_id)
-    cm = record.get("connection_methods") or {}
-    raw_invite = str(cm.get("tailscale_invite_url") or "").strip()
+    raw_invite = (req.invite_url or "").strip()
+    if not raw_invite and req.server_id:
+        record, _ = _require_server(req.server_id)
+        cm = record.get("connection_methods") or {}
+        raw_invite = str(cm.get("tailscale_invite_url") or "").strip()
     if not raw_invite:
         raise HTTPException(
             status_code=400,
@@ -2999,6 +3005,111 @@ async def api_tailscale_diagnose(req: TailscaleDiagnoseRequest) -> dict[str, Any
         return await tailscale_manager.diagnose_connection(req.domain, req.port)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+def _auto_fill_tailscale_for_servers(
+    domain: str,
+    *,
+    server_id: str | None = None,
+    apply_all: bool = False,
+    enable_tailscale: bool = True,
+) -> list[dict[str, Any]]:
+    """Auto-fill full `.ts.net` domain and enable Tailscale on one or all servers while preserving playit.gg & invite links."""
+    clean_domain = validate_tailscale_domain(domain)
+    if not clean_domain:
+        return []
+    index = load_servers_registry()
+    target_ids: list[str]
+    if apply_all or not server_id:
+        target_ids = list(index.keys())
+    else:
+        target_ids = [server_id] if server_id in index else []
+
+    updated: list[dict[str, Any]] = []
+    for sid in target_ids:
+        rec = dict(index[sid])
+        cm = dict(rec.get("connection_methods") or {})
+        cm.setdefault("playit_enabled", True)
+        if enable_tailscale:
+            cm["tailscale_enabled"] = True
+        cm["tailscale_domain"] = clean_domain
+        rec["connection_methods"] = cm
+        upsert_server_record(sid, rec)
+        updated.append(_enrich_server(sid, rec))
+    return updated
+
+
+@app.post("/api/tailscale/auto-setup")
+async def api_tailscale_auto_setup(req: TailscaleAutoSetupRequest) -> dict[str, Any]:
+    """Scan PC -> auto-download & install Tailscale if missing -> browser sign-in -> auto-fill & save server settings."""
+    async def _job(tid: str) -> dict[str, Any]:
+        def _cb(p: float, m: str) -> None:
+            task_manager.update(tid, progress=p, message=m)
+
+        def _on_ready(st: dict[str, Any]) -> dict[str, Any]:
+            dns = str(st.get("self_dns_name") or "").strip()
+            if not dns:
+                return {"updated_count": 0, "updated_server_ids": []}
+            updated = _auto_fill_tailscale_for_servers(
+                dns,
+                server_id=req.server_id,
+                apply_all=req.apply_all,
+                enable_tailscale=req.enable_tailscale,
+            )
+            return {
+                "updated_count": len(updated),
+                "updated_server_ids": [s["id"] for s in updated],
+                "domain": dns,
+            }
+
+        return await tailscale_manager.auto_setup(progress_cb=_cb, on_ready_cb=_on_ready)
+
+    task_id = task_manager.spawn(
+        title="Auto-Setup Tailscale",
+        kind="tailscale_auto_setup",
+        coro_factory=_job,
+    )
+    return {"task_id": task_id}
+
+
+@app.post("/api/tailscale/auto-fill")
+async def api_tailscale_auto_fill(req: TailscaleAutoSetupRequest) -> dict[str, Any]:
+    """Immediately scan Tailscale and auto-fill `.ts.net` + enable Tailscale if Tailscale is already connected."""
+    status = await asyncio.to_thread(tailscale_manager.get_status)
+    dns = str(status.get("self_dns_name") or "").strip()
+    if not status.get("installed"):
+        raise HTTPException(
+            status_code=400,
+            detail="Tailscale is not installed on this PC yet. Click Auto-Setup Tailscale to install it automatically.",
+        )
+    if not status.get("logged_in"):
+        raise HTTPException(
+            status_code=400,
+            detail="Tailscale is installed but not signed in yet. Click Auto-Setup & Sign In to finish setup.",
+        )
+    if not dns:
+        raise HTTPException(
+            status_code=400,
+            detail="Tailscale is connected, but no full .ts.net MagicDNS domain was detected. Make sure MagicDNS is enabled in your Tailscale DNS settings.",
+        )
+
+    updated = _auto_fill_tailscale_for_servers(
+        dns,
+        server_id=req.server_id,
+        apply_all=req.apply_all,
+        enable_tailscale=req.enable_tailscale,
+    )
+    return {
+        "ready": True,
+        "domain": dns,
+        "status": status,
+        "updated_servers": updated,
+    }
+
+
+@app.post("/api/tailscale/open-share-console")
+async def api_tailscale_open_share_console() -> dict[str, Any]:
+    return await asyncio.to_thread(tailscale_manager.open_share_console)
 
 
 # ---------------------------------------------------------------------------

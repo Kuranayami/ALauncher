@@ -599,6 +599,9 @@ export const api = {
       visibility: 'private' | 'public';
       description?: string;
       custom_address?: string;
+      publish_via?: 'auto' | 'playit' | 'tailscale';
+      tailscale_domain?: string;
+      tailscale_invite_url?: string;
     }
   ) =>
     request<ServerVisibilityResponse>(`/api/servers/${id}/visibility`, {
@@ -679,15 +682,45 @@ export const api = {
       opened_browser: boolean;
       status: TailscaleStatus;
     }>('/api/tailscale/login', { method: 'POST' }),
-  openTailscaleInvite: (server_id: string) =>
+  openTailscaleInvite: (server_id?: string | null, invite_url?: string | null) =>
     request<{ opened: boolean }>('/api/tailscale/open-invite', {
       method: 'POST',
-      body: JSON.stringify({ server_id }),
+      body: JSON.stringify({
+        server_id: server_id || null,
+        invite_url: invite_url || null,
+      }),
     }),
   diagnoseTailscale: (domain: string, port: number) =>
     request<TailscaleDiagnoseResult>('/api/tailscale/diagnose', {
       method: 'POST',
       body: JSON.stringify({ domain, port }),
+    }),
+  autoSetupTailscale: (payload: {
+    server_id?: string | null;
+    apply_all?: boolean;
+    enable_tailscale?: boolean;
+  }) =>
+    request<{ task_id: string }>('/api/tailscale/auto-setup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  autoFillTailscale: (payload: {
+    server_id?: string | null;
+    apply_all?: boolean;
+    enable_tailscale?: boolean;
+  }) =>
+    request<{
+      ready: boolean;
+      domain: string;
+      status: TailscaleStatus;
+      updated_servers: ServerRecord[];
+    }>('/api/tailscale/auto-fill', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  openTailscaleShareConsole: () =>
+    request<{ opened: boolean; url: string }>('/api/tailscale/open-share-console', {
+      method: 'POST',
     }),
 
   // 1-Click In-App Self-Updater

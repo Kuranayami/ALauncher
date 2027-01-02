@@ -178,6 +178,8 @@ class TailscaleManager:
         backend_state = "NotInstalled"
         logged_in = False
         self_dns_name = ""
+        self_ip = ""
+        self_hostname = ""
         magic_dns_enabled = False
         tailnet_name = ""
         auth_url = ""
@@ -197,6 +199,15 @@ class TailscaleManager:
                     backend_state = str(data.get("BackendState") or "Unknown")
                     auth_url = str(data.get("AuthURL") or "")
                     self_node = data.get("Self") or {}
+                    self_hostname = str(self_node.get("HostName") or "").strip()
+                    ips = self_node.get("TailscaleIPs") or []
+                    if isinstance(ips, list) and ips:
+                        cand_ip = str(ips[0] or "").strip()
+                        try:
+                            ipaddress.ip_address(cand_ip)
+                            self_ip = cand_ip
+                        except ValueError:
+                            self_ip = ""
                     raw_dns = str(self_node.get("DNSName") or "").strip().rstrip(".")
                     if raw_dns.lower().endswith(".ts.net"):
                         self_dns_name = raw_dns.lower()
@@ -222,6 +233,12 @@ class TailscaleManager:
                 if clean_err:
                     last_error = clean_err
 
+        share_console_url = (
+            f"https://login.tailscale.com/admin/machines/{self_ip}"
+            if self_ip
+            else "https://login.tailscale.com/admin/machines"
+        )
+
         return {
             "installed": installed,
             "version": version,
@@ -231,9 +248,12 @@ class TailscaleManager:
             "backend_state": backend_state,
             "logged_in": logged_in,
             "self_dns_name": self_dns_name,
+            "self_ip": self_ip,
+            "self_hostname": self_hostname,
             "magic_dns_enabled": magic_dns_enabled,
             "tailnet_name": tailnet_name,
             "auth_url": auth_url if auth_url.startswith("https://login.tailscale.com/") else "",
+            "share_console_url": share_console_url,
             "direct_peers": direct_peers,
             "relayed_peers": relayed_peers,
             "download_page_url": (
@@ -438,6 +458,133 @@ class TailscaleManager:
             "Opened server Tailscale share link in default browser (invite link redacted for security).",
         )
         return {"opened": True}
+
+    def open_share_console(self) -> dict[str, Any]:
+        """Open this machine's Tailscale Admin Console page so the owner can generate/copy a reusable share link."""
+        status = self.get_status()
+        url = str(status.get("share_console_url") or "https://login.tailscale.com/admin/machines")
+        if not url.startswith("https://login.tailscale.com/"):
+            url = "https://login.tailscale.com/admin/machines"
+        open_external_url(url)
+        self._log(
+            "system",
+            "Opened Tailscale machine Share page in default browser. Click Share → Copy invite link.",
+        )
+        return {"opened": True, "url": url}
+
+    async def auto_setup(
+        self,
+        *,
+        progress_cb: ProgressCb | None = None,
+        on_ready_cb: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+        login_wait_seconds: int = 180,
+    ) -> dict[str, Any]:
+        """
+        One-click automatic Tailscale setup:
+        1) Scans if Tailscale is installed on this PC.
+        2) Automatically downloads & installs the official client if missing.
+        3) Opens browser sign-in if not signed in yet, and waits until connected.
+        4) Once Tailscale is running with a full `.ts.net` MagicDNS domain, auto-fills & saves server settings.
+        """
+        if progress_cb:
+            progress_cb(0.05, "Scanning PC for Tailscale...")
+        status = await asyncio.to_thread(self.get_status)
+
+        # Step 1: Install automatically if missing
+        if not status.get("installed"):
+            self._log("system", "Tailscale not detected — starting automatic download & installation...")
+            install_res = await self.install_client(
+                progress_cb=(
+                    (lambda p, m: progress_cb(0.08 + p * 0.42, m)) if progress_cb else None
+                )
+            )
+            status = await asyncio.to_thread(self.get_status)
+            if not status.get("installed"):
+                return {
+                    "ready": False,
+                    "phase": "install_failed",
+                    "installed": False,
+                    "logged_in": False,
+                    "status": status,
+                    "message": str(
+                        install_res.get("message")
+                        or "Tailscale installation did not finish. Open the official download page and click Re-check."
+                    ),
+                }
+
+        # Step 2: Sign in automatically if not yet connected
+        if not status.get("logged_in"):
+            if progress_cb:
+                progress_cb(0.55, "Opening browser for one-time Tailscale sign-in...")
+            await self.trigger_browser_login()
+
+            deadline = asyncio.get_running_loop().time() + max(10, login_wait_seconds)
+            while asyncio.get_running_loop().time() < deadline:
+                status = await asyncio.to_thread(self.get_status)
+                if status.get("logged_in") and status.get("self_dns_name"):
+                    break
+                if status.get("logged_in") and not status.get("self_dns_name"):
+                    # Wait a moment for MagicDNS name to populate after Running
+                    if progress_cb:
+                        progress_cb(0.85, "Signed in! Detecting full .ts.net MagicDNS domain...")
+                else:
+                    if progress_cb:
+                        progress_cb(
+                            0.68,
+                            "Waiting for Tailscale browser sign-in... Finish signing in and ALauncher will auto-fill your server settings.",
+                        )
+                await asyncio.sleep(2.0)
+
+        # Final check
+        status = await asyncio.to_thread(self.get_status)
+        if not status.get("logged_in"):
+            self._log("warn", "Timed out waiting for browser sign-in. Click Auto-Setup again once signed in.")
+            return {
+                "ready": False,
+                "phase": "awaiting_login",
+                "installed": True,
+                "logged_in": False,
+                "status": status,
+                "message": "Still waiting for Tailscale sign-in. Finish signing in inside your browser, then click Re-check or Auto-Fill.",
+            }
+
+        dns_name = str(status.get("self_dns_name") or "").strip()
+        if not dns_name:
+            self._log(
+                "warn",
+                "Tailscale is signed in, but MagicDNS did not return a .ts.net domain yet. Enable MagicDNS in Tailscale Admin Console.",
+            )
+            return {
+                "ready": False,
+                "phase": "magicdns_missing",
+                "installed": True,
+                "logged_in": True,
+                "status": status,
+                "message": "Tailscale is connected, but MagicDNS is disabled on your tailnet. Enable MagicDNS in Tailscale DNS settings, then click Auto-Fill.",
+            }
+
+        if progress_cb:
+            progress_cb(0.92, f"Connected as {dns_name} — auto-filling server settings...")
+
+        auto_filled: dict[str, Any] = {}
+        if on_ready_cb is not None:
+            auto_filled = on_ready_cb(status)
+
+        self._log("system", f"Tailscale auto-setup complete! Detected {dns_name} and auto-filled server settings.")
+        if progress_cb:
+            progress_cb(1.0, f"Tailscale ready ({dns_name}) — settings auto-filled!")
+
+        return {
+            "ready": True,
+            "phase": "ready",
+            "installed": True,
+            "logged_in": True,
+            "self_dns_name": dns_name,
+            "share_console_url": status.get("share_console_url", ""),
+            "auto_filled": auto_filled,
+            "status": status,
+            "message": f"Tailscale is ready! Auto-filled {dns_name} and enabled Tailscale on your server.",
+        }
 
     async def diagnose_connection(self, domain: str, port: int) -> dict[str, Any]:
         """

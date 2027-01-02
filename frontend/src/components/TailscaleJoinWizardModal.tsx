@@ -14,12 +14,15 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import type {
+  PublicServerListing,
   ServerRecord,
+  SklauncherStatus,
   TailscaleDiagnoseResult,
   TailscaleInviteInfo,
   TailscaleStatus,
@@ -59,7 +62,9 @@ export interface TailscaleJoinTarget {
   tailscaleDomain: string;
   tailscaleAddress: string;
   hasInvite: boolean;
+  inviteUrl?: string;
   invitePossiblyExpired?: boolean;
+  publicListing?: PublicServerListing;
 }
 
 interface TailscaleJoinWizardModalProps {
@@ -105,6 +110,10 @@ export function TailscaleJoinWizardModal({
   const [diag, setDiag] = useState<TailscaleDiagnoseResult | null>(null);
   const [diagnosing, setDiagnosing] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [skStatus, setSkStatus] = useState<SklauncherStatus | null>(null);
+  const [launchingSk, setLaunchingSk] = useState(false);
+  const [skLaunched, setSkLaunched] = useState(false);
+  const [downloadingPack, setDownloadingPack] = useState(false);
 
   const refreshTsStatus = useCallback(async () => {
     setChecking(true);
@@ -127,15 +136,28 @@ export function TailscaleJoinWizardModal({
     setConsentChecked(false);
     setInstallError(null);
     setLoginWaitTimedOut(false);
-    setInviteInfo(null);
+    setInviteInfo(
+      target.inviteUrl
+        ? {
+            has_invite: true,
+            invite_url: target.inviteUrl,
+            updated_at: '',
+            days_old: 0,
+            possibly_expired: Boolean(target.invitePossiblyExpired),
+          }
+        : null
+    );
     setInviteAutoOpened(false);
     setInviteExpiredHelp(Boolean(target.invitePossiblyExpired));
     setDomainInput(target.tailscaleDomain || '');
     setDomainError(null);
     setDiag(null);
-    if (done) {
-      refreshTsStatus();
-    }
+    setSkLaunched(false);
+    refreshTsStatus();
+    api
+      .getSklauncherStatus()
+      .then((s) => setSkStatus(s))
+      .catch(() => {});
   }, [target, refreshTsStatus]);
 
   const copyText = (key: string, text: string, label: string) => {
@@ -145,98 +167,39 @@ export function TailscaleJoinWizardModal({
     window.setTimeout(() => setCopiedKey((c) => (c === key ? null : c)), 2000);
   };
 
-  // Step 1 -> Step 2 (ONLY after explicit user consent!)
-  const handleConfirmConsent = async () => {
-    if (!consentChecked) return;
-    setStep(2);
-    const st = await refreshTsStatus();
-    if (st?.installed) {
-      // Automatically ready for Step 3
-    }
-  };
-
-  // Step 2: Automatic Official Windows Installer
-  const handleInstallTailscale = async () => {
-    setInstalling(true);
-    setInstallError(null);
-    try {
-      await api.installTailscale();
-      onTasksStarted();
-      onNotify(
-        'Downloading official Tailscale installer — Windows will ask once for administrator approval.',
-        'success'
-      );
-      // Poll briefly after launching installer
-      window.setTimeout(async () => {
-        const st = await refreshTsStatus();
-        setInstalling(false);
-        if (!st?.installed) {
-          setInstallError(
-            'Tailscale is not detected yet. Finish the installer (or approve the Windows administrator prompt), or use the official download page below and click Re-check.'
-          );
-        }
-      }, 6000);
-    } catch (err) {
-      setInstalling(false);
-      setInstallError((err as Error).message);
-    }
-  };
-
-  // Step 3: One-Time Browser Sign-In
-  const handleBrowserLogin = async () => {
-    setLoggingIn(true);
-    setLoginWaitTimedOut(false);
-    try {
-      const res = await api.loginTailscale();
-      setTsStatus(res.status);
-      if (res.logged_in) {
-        onNotify('Signed into Tailscale!', 'success');
-        setLoggingIn(false);
-        return;
-      }
-      onNotify('Browser opened for one-time Tailscale sign-in.', 'success');
-      // Poll up to 24 seconds for completion, then show clean retry/manual continue
-      let checks = 0;
-      const poll = window.setInterval(async () => {
-        checks += 1;
-        const st = await refreshTsStatus();
-        if (st?.logged_in) {
-          window.clearInterval(poll);
-          setLoggingIn(false);
-          onNotify('Tailscale sign-in confirmed!', 'success');
-        } else if (checks >= 8) {
-          window.clearInterval(poll);
-          setLoggingIn(false);
-          setLoginWaitTimedOut(true);
-        }
-      }, 3000);
-    } catch (err) {
-      setLoggingIn(false);
-      setLoginWaitTimedOut(true);
-      onNotify((err as Error).message, 'error');
-    }
-  };
-
   // Step 4: Automatically copy reusable share link to clipboard AND open in default browser
-  const enterStep4AndOpenInvite = async () => {
+  const enterStep4AndOpenInvite = useCallback(async () => {
     if (!target) return;
     setStep(4);
     setInviteLoading(true);
     try {
-      const info = await api.getServerTailscaleInvite(target.serverId);
+      let urlToOpen = (target.inviteUrl || '').trim();
+      let info: TailscaleInviteInfo;
+      if (urlToOpen) {
+        info = {
+          has_invite: true,
+          invite_url: urlToOpen,
+          updated_at: '',
+          days_old: 0,
+          possibly_expired: Boolean(target.invitePossiblyExpired),
+        };
+      } else {
+        info = await api.getServerTailscaleInvite(target.serverId);
+        urlToOpen = info.invite_url || '';
+      }
       setInviteInfo(info);
       setInviteExpiredHelp(Boolean(info.possibly_expired));
-      if (info.has_invite && info.invite_url) {
+      if (info.has_invite && urlToOpen) {
         try {
-          await navigator.clipboard.writeText(info.invite_url);
+          await navigator.clipboard.writeText(urlToOpen);
         } catch {
           // backup Copy button stays visible
         }
         try {
-          await api.openTailscaleInvite(target.serverId);
+          await api.openTailscaleInvite(target.serverId, urlToOpen);
           setInviteAutoOpened(true);
           onNotify(
-            'Copied share link to clipboard & opened in your browser — click Accept on Tailscale.',
+            'Opened Tailscale share link in your browser — click Accept on Tailscale, then return here!',
             'success'
           );
         } catch {
@@ -253,6 +216,151 @@ export function TailscaleJoinWizardModal({
       });
     } finally {
       setInviteLoading(false);
+    }
+  }, [target, onNotify]);
+
+  // Step 1 -> Smart jump: if Tailscale is already installed & signed in, go straight to Share Link (Step 4)!
+  // Otherwise go to Step 2 (One-Click Auto-Setup) or Step 3 (Browser Sign-In).
+  const handleConfirmConsent = async () => {
+    if (!consentChecked) return;
+    const st = await refreshTsStatus();
+    if (st?.installed && st?.logged_in) {
+      await enterStep4AndOpenInvite();
+      return;
+    }
+    if (st?.installed && !st?.logged_in) {
+      setStep(3);
+      return;
+    }
+    setStep(2);
+  };
+
+  // Step 2: 1-Click Automatic Tailscale Setup (Downloads + Installs + Opens Sign-In!)
+  const handleInstallTailscale = async () => {
+    setInstalling(true);
+    setInstallError(null);
+    try {
+      await api.autoSetupTailscale({
+        server_id: null,
+        apply_all: false,
+        enable_tailscale: false,
+      });
+      onTasksStarted();
+      onNotify(
+        'Auto-Setup started! Downloading official Tailscale installer (approve the 1-time UAC prompt) and opening browser sign-in...',
+        'success'
+      );
+      // Poll until installed (and signed in if user completes browser login quickly!)
+      let tries = 0;
+      const poll = window.setInterval(async () => {
+        tries += 1;
+        const st = await refreshTsStatus();
+        if (st?.installed && st?.logged_in) {
+          window.clearInterval(poll);
+          setInstalling(false);
+          onNotify('Tailscale installed and signed in! Opening server invitation link...', 'success');
+          await enterStep4AndOpenInvite();
+        } else if (st?.installed && tries >= 4) {
+          window.clearInterval(poll);
+          setInstalling(false);
+          setStep(3);
+        } else if (tries >= 20) {
+          window.clearInterval(poll);
+          setInstalling(false);
+          setInstallError(
+            'Tailscale is not detected yet. Finish the installer (or approve the Windows administrator prompt), or use the official download page below and click Re-check.'
+          );
+        }
+      }, 3000);
+    } catch (err) {
+      setInstalling(false);
+      setInstallError((err as Error).message);
+    }
+  };
+
+  // Step 3: One-Time Browser Sign-In
+  const handleBrowserLogin = async () => {
+    setLoggingIn(true);
+    setLoginWaitTimedOut(false);
+    try {
+      const res = await api.loginTailscale();
+      setTsStatus(res.status);
+      if (res.logged_in) {
+        onNotify('Signed into Tailscale! Opening server share link...', 'success');
+        setLoggingIn(false);
+        await enterStep4AndOpenInvite();
+        return;
+      }
+      onNotify('Browser opened for one-time Tailscale sign-in.', 'success');
+      let checks = 0;
+      const poll = window.setInterval(async () => {
+        checks += 1;
+        const st = await refreshTsStatus();
+        if (st?.logged_in) {
+          window.clearInterval(poll);
+          setLoggingIn(false);
+          onNotify('Tailscale sign-in confirmed! Opening server share link...', 'success');
+          await enterStep4AndOpenInvite();
+        } else if (checks >= 12) {
+          window.clearInterval(poll);
+          setLoggingIn(false);
+          setLoginWaitTimedOut(true);
+        }
+      }, 3000);
+    } catch (err) {
+      setLoggingIn(false);
+      setLoginWaitTimedOut(true);
+      onNotify((err as Error).message, 'error');
+    }
+  };
+
+  // Launch SKlauncher 4.0 with dedicated instance + required client mods + Tailscale address!
+  const handleLaunchSklauncherTailscale = async () => {
+    if (!target || !target.publicListing) return;
+    const tsAddr = (
+      domainInput.trim()
+        ? `${domainInput.trim().replace(/\.$/, '')}:${target.port}`
+        : target.tailscaleAddress
+    ).trim();
+    if (!tsAddr) {
+      onNotify('Tailscale .ts.net address is missing.', 'error');
+      return;
+    }
+    setLaunchingSk(true);
+    try {
+      const listingForTs: PublicServerListing = {
+        ...target.publicListing,
+        address: tsAddr,
+      };
+      await api.joinPublicServerSklauncher(listingForTs, true);
+      onTasksStarted();
+      try {
+        await navigator.clipboard.writeText(tsAddr);
+      } catch {
+        // ignore clipboard error
+      }
+      setSkLaunched(true);
+      onNotify(
+        `Creating "${target.serverName}" instance in SKlauncher (${target.publicListing.mod_count} mods) & copied ${tsAddr} to clipboard!`,
+        'success'
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setLaunchingSk(false);
+    }
+  };
+
+  const handleDownloadTailscaleMrpack = async () => {
+    if (!target?.publicListing) return;
+    setDownloadingPack(true);
+    try {
+      await api.downloadPublicServerMrpack(target.publicListing);
+      onNotify(`Downloaded ${target.serverName} client .mrpack!`, 'success');
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setDownloadingPack(false);
     }
   };
 
@@ -361,7 +469,7 @@ export function TailscaleJoinWizardModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {/* ==============================================================
-              FAST PATH: 1-Click Join after One-Time Setup Is Complete
+              FAST PATH: Ready to Play via Tailscale (SKlauncher + Mods + Copy-Paste)
               ============================================================== */}
           {alreadySetup ? (
             <div className="space-y-4">
@@ -369,18 +477,102 @@ export function TailscaleJoinWizardModal({
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="text-xs space-y-1">
                   <div className="font-bold text-[var(--text-primary)]">
-                    Tailscale is configured for {target.serverName}
+                    Tailscale is ready for {target.serverName}!
                   </div>
                   <p className="text-[var(--text-secondary)]">
-                    Copy the full MagicDNS address below and paste it into Minecraft{' '}
-                    <strong>Multiplayer → Direct Connection / Add Server</strong>.
+                    Launch directly in SKlauncher (auto-creates instance &amp; downloads client mods), then copy &amp; paste the Tailscale server address into Minecraft to join.
                   </p>
                 </div>
               </div>
 
+              {/* 1-Click SKlauncher Instance + Client Mods Auto-Installer */}
+              {target.publicListing && (
+                <div className="p-4 rounded-2xl surface space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 accent-text" aria-hidden="true" />
+                      <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
+                        Launch in SKlauncher 4.0 (Auto-Install Mods)
+                      </h2>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        skStatus?.installed
+                          ? 'bg-emerald-500/18 text-emerald-300 border-emerald-500/35'
+                          : 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                      }`}
+                    >
+                      {skStatus?.installed ? 'SKlauncher Detected' : 'SKlauncher Not Found'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    {skStatus?.installed
+                      ? `Creates a dedicated "${target.serverName}" instance in SKlauncher${
+                          target.publicListing.mod_count > 0
+                            ? `, automatically downloads all ${target.publicListing.mod_count} required client mod${
+                                target.publicListing.mod_count === 1 ? '' : 's'
+                              }`
+                            : ''
+                        }${
+                          target.publicListing.resource_pack ? ' + resource pack' : ''
+                        }, saves ${fullAddress} to Multiplayer, and opens SKlauncher!`
+                      : 'SKlauncher 4.0 was not found on this PC. Copy the Tailscale address below into any Minecraft launcher (or download the .mrpack for Modrinth App / Prism Launcher).'}
+                  </p>
+
+                  {skLaunched && (
+                    <div className="p-3 rounded-xl bg-emerald-500/12 border border-emerald-500/35 text-xs text-emerald-200">
+                      <strong>SKlauncher setup started!</strong> Your Tailscale address{' '}
+                      <code className="font-mono text-[var(--text-primary)]">{fullAddress}</code>{' '}
+                      is copied to your clipboard — in Minecraft, open <strong>Multiplayer → Direct Connection</strong> and paste (<kbd className="px-1 py-0.5 rounded bg-[var(--bg-chip)] font-mono text-[10px]">Ctrl+V</kbd>) to join!
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {skStatus?.installed && (
+                      <button
+                        type="button"
+                        disabled={launchingSk || !fullAddress}
+                        onClick={handleLaunchSklauncherTailscale}
+                        className="btn-primary flex-1 min-w-[220px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+                      >
+                        {launchingSk ? (
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Download className="w-4 h-4" aria-hidden="true" />
+                        )}
+                        <span>
+                          Open SKlauncher &amp; Install{' '}
+                          {target.publicListing.mod_count > 0
+                            ? `${target.publicListing.mod_count} Client Mods`
+                            : 'Server Profile'}
+                        </span>
+                      </button>
+                    )}
+
+                    {target.publicListing.mod_count > 0 && (
+                      <button
+                        type="button"
+                        disabled={downloadingPack}
+                        onClick={handleDownloadTailscaleMrpack}
+                        className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+                      >
+                        {downloadingPack ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5 accent-text" aria-hidden="true" />
+                        )}
+                        <span>Download .mrpack ({target.publicListing.mod_count} mods)</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Copyable Tailscale Address + Clear 3-Step Join Instructions */}
               <div className="p-4 rounded-2xl surface space-y-3">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  Full Tailscale MagicDNS Address (.ts.net)
+                  Tailscale Minecraft Server Address (.ts.net)
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <code className="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] select-all truncate">
@@ -389,7 +581,7 @@ export function TailscaleJoinWizardModal({
                   {fullAddress && (
                     <button
                       type="button"
-                      onClick={() => copyText('quick-ts', fullAddress, 'Tailscale address')}
+                      onClick={() => copyText('quick-ts', fullAddress, 'Tailscale server address')}
                       className="btn-primary inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
                     >
                       {copiedKey === 'quick-ts' ? (
@@ -407,7 +599,38 @@ export function TailscaleJoinWizardModal({
                   )}
                 </div>
 
+                {/* Clear Copy-Paste Join Instructions */}
+                <ol className="p-3 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] space-y-1.5 text-[11px] text-[var(--text-secondary)] list-decimal list-inside leading-relaxed">
+                  <li>
+                    Click <strong className="text-[var(--text-primary)]">Copy Tailscale Address</strong> above (make sure Tailscale is running on your PC).
+                  </li>
+                  <li>
+                    Launch the <strong className="text-[var(--text-primary)]">{target.serverName}</strong> instance in SKlauncher (or your Minecraft launcher) and click <strong className="text-[var(--text-primary)]">Multiplayer → Direct Connection</strong> (or <strong className="text-[var(--text-primary)]">Add Server</strong>).
+                  </li>
+                  <li>
+                    Paste (<code className="font-mono text-[var(--text-primary)]">Ctrl+V</code>) <code className="font-mono text-[var(--text-primary)]">{fullAddress}</code> into Server Address and click <strong className="text-[var(--text-primary)]">Join Server</strong>!
+                  </li>
+                </ol>
+
                 <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {(target.hasInvite || target.inviteUrl) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await api.openTailscaleInvite(target.serverId, target.inviteUrl || null);
+                          onNotify('Opened Tailscale invitation link in your browser.', 'success');
+                        } catch (err) {
+                          onNotify((err as Error).message, 'error');
+                        }
+                      }}
+                      className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 accent-text" aria-hidden="true" />
+                      <span>Open Invite Link Again</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     disabled={diagnosing || !domainInput.trim()}
@@ -431,7 +654,7 @@ export function TailscaleJoinWizardModal({
                     className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Re-run 5-Step Setup</span>
+                    <span>Re-run Setup</span>
                   </button>
 
                   {target.playitEnabled && onSwitchToPlayit && (
@@ -819,7 +1042,10 @@ export function TailscaleJoinWizardModal({
                             type="button"
                             onClick={async () => {
                               try {
-                                await api.openTailscaleInvite(target.serverId);
+                                await api.openTailscaleInvite(
+                                  target.serverId,
+                                  inviteInfo.invite_url || target.inviteUrl || null
+                                );
                                 onNotify('Opened Tailscale share link in browser.', 'success');
                               } catch (err) {
                                 onNotify((err as Error).message, 'error');
@@ -890,11 +1116,21 @@ export function TailscaleJoinWizardModal({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setStep(5)}
+                      onClick={() => {
+                        if (domainInput.trim().toLowerCase().endsWith('.ts.net')) {
+                          handleFinishSetup();
+                        } else {
+                          setStep(5);
+                        }
+                      }}
                       className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
                     >
                       <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>I Clicked Accept — Confirm Domain</span>
+                      <span>
+                        {domainInput.trim().toLowerCase().endsWith('.ts.net')
+                          ? 'I Accepted — Launch in SKlauncher / Join'
+                          : 'I Clicked Accept — Confirm Domain'}
+                      </span>
                     </button>
                   </div>
                 </div>

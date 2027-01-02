@@ -204,6 +204,9 @@ class ServerVisibilityRequest(BaseModel):
     visibility: Literal["private", "public"]
     description: str | None = Field(None, max_length=180)
     custom_address: str | None = Field(None, max_length=255)
+    publish_via: Literal["auto", "playit", "tailscale"] = "auto"
+    tailscale_domain: str | None = Field(None, max_length=255)
+    tailscale_invite_url: str | None = Field(None, max_length=512)
 
 
 class PublicServerJoinRequest(BaseModel):
@@ -232,7 +235,14 @@ class TailscaleDiagnoseRequest(BaseModel):
 
 
 class TailscaleOpenInviteRequest(BaseModel):
-    server_id: str = Field(..., min_length=1, max_length=64)
+    server_id: str | None = Field(None, max_length=64)
+    invite_url: str | None = Field(None, max_length=512)
+
+
+class TailscaleAutoSetupRequest(BaseModel):
+    server_id: str | None = Field(None, max_length=64)
+    apply_all: bool = False
+    enable_tailscale: bool = True
 
 
 class TaskSnapshot(BaseModel):

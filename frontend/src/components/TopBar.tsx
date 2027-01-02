@@ -118,7 +118,7 @@ function MaximizeIcon({ restored }: { restored: boolean }) {
 
 export function TopBar({
   theme,
-  appVersion = '1.3.0',
+  appVersion = '1.3.1',
   pageLabel,
   javaCount,
   runningCount,

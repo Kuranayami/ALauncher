@@ -26,6 +26,13 @@ interface StoredListing {
   name: string;
   motd: string;
   address: string;
+  playit_enabled?: boolean;
+  playit_address?: string;
+  tailscale_enabled?: boolean;
+  tailscale_domain?: string;
+  tailscale_address?: string;
+  tailscale_invite_url?: string;
+  has_tailscale_invite?: boolean;
   bedrock_address: string;
   loader: string;
   mc_version: string;
@@ -289,11 +296,30 @@ export default {
         }
       }
 
+      const playitEnabled = body.playit_enabled !== undefined ? Boolean(body.playit_enabled) : true;
+      const playitAddress = cleanText(body.playit_address, 255);
+      const tailscaleEnabled = Boolean(body.tailscale_enabled);
+      const tailscaleDomain = cleanText(body.tailscale_domain, 255).toLowerCase();
+      const tailscaleAddress = cleanText(body.tailscale_address, 255).toLowerCase();
+      const rawTsInvite = cleanText(body.tailscale_invite_url, 512);
+      const tailscaleInviteUrl =
+        tailscaleEnabled && rawTsInvite && isSafeHttpsUrl(rawTsInvite, new Set(['login.tailscale.com']))
+          ? rawTsInvite
+          : '';
+
       const stored: StoredListing = {
         id,
         name: cleanText(body.name, 64) || 'ALauncher Server',
         motd: cleanText(body.motd, 180) || 'Minecraft Server powered by ALauncher',
         address,
+        playit_enabled: playitEnabled,
+        playit_address: playitAddress && isSafePublicAddress(playitAddress) ? playitAddress : '',
+        tailscale_enabled: tailscaleEnabled,
+        tailscale_domain: tailscaleDomain.endsWith('.ts.net') ? tailscaleDomain : '',
+        tailscale_address:
+          tailscaleAddress && isSafePublicAddress(tailscaleAddress) ? tailscaleAddress : '',
+        tailscale_invite_url: tailscaleInviteUrl,
+        has_tailscale_invite: Boolean(tailscaleInviteUrl),
         bedrock_address: bedrockAddress,
         loader: cleanText(body.loader, 24).toLowerCase() || 'vanilla',
         mc_version: cleanText(body.mc_version, 32) || '1.21.1',

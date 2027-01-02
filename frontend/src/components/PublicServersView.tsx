@@ -78,6 +78,14 @@ export function PublicServersView({
   const [playitPromptServer, setPlayitPromptServer] = useState<ServerRecord | null>(null);
   const [startingPlayit, setStartingPlayit] = useState(false);
   const [customAddrInput, setCustomAddrInput] = useState('');
+  const [tsPromptDomain, setTsPromptDomain] = useState('');
+  const [tsPromptInvite, setTsPromptInvite] = useState('');
+  const [tsPromptStatus, setTsPromptStatus] = useState<{
+    installed: boolean;
+    logged_in: boolean;
+    self_dns_name: string;
+  } | null>(null);
+  const [autoSettingUpTs, setAutoSettingUpTs] = useState(false);
 
   // Join Server modal state
   const [joinTarget, setJoinTarget] = useState<PublicServerListing | null>(null);
@@ -122,19 +130,38 @@ export function PublicServersView({
   const handleToggleVisibility = async (
     srv: ServerRecord,
     nextVisibility: 'private' | 'public',
-    customAddress?: string
+    opts?: {
+      customAddress?: string;
+      publishVia?: 'auto' | 'playit' | 'tailscale';
+      tailscaleDomain?: string;
+      tailscaleInviteUrl?: string;
+    }
   ) => {
     setTogglingId(srv.id);
     try {
       const res = await api.setServerVisibility(srv.id, {
         visibility: nextVisibility,
-        custom_address: customAddress || undefined,
+        custom_address: opts?.customAddress || undefined,
+        publish_via: opts?.publishVia || 'auto',
+        tailscale_domain: opts?.tailscaleDomain || undefined,
+        tailscale_invite_url: opts?.tailscaleInviteUrl || undefined,
       });
 
-      if (res.needs_playit) {
-        // Ask user to open playit.gg tunnel first!
+      if (res.needs_playit || res.needs_tunnel) {
+        // Ask owner to pick playit.gg OR Tailscale to go public!
         setPlayitPromptServer(srv);
-        setCustomAddrInput(srv.public_address || '');
+        setCustomAddrInput(
+          srv.public_address && !srv.public_address.includes('.ts.net') ? srv.public_address : ''
+        );
+        const detectedDns =
+          srv.connection_methods?.tailscale_domain || res.tailscale_self_dns_name || '';
+        setTsPromptDomain(detectedDns);
+        setTsPromptInvite('');
+        setTsPromptStatus({
+          installed: Boolean(res.tailscale_installed),
+          logged_in: Boolean(res.tailscale_logged_in),
+          self_dns_name: String(res.tailscale_self_dns_name || ''),
+        });
         return;
       }
 
@@ -159,6 +186,40 @@ export function PublicServersView({
       onNotify((err as Error).message, 'error');
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleAutoSetupTailscaleFromPrompt = async () => {
+    if (!playitPromptServer) return;
+    setAutoSettingUpTs(true);
+    try {
+      const st = await api.getTailscaleStatus();
+      if (st.installed && st.logged_in && st.self_dns_name) {
+        setTsPromptDomain(st.self_dns_name);
+        setTsPromptStatus({
+          installed: true,
+          logged_in: true,
+          self_dns_name: st.self_dns_name,
+        });
+        onNotify(`Detected Tailscale domain: ${st.self_dns_name}`, 'success');
+        return;
+      }
+      await api.autoSetupTailscale({
+        server_id: playitPromptServer.id,
+        apply_all: false,
+        enable_tailscale: true,
+      });
+      onTasksStarted();
+      onNotify(
+        st.installed
+          ? 'Opened browser for Tailscale sign-in — click Refresh below once signed in.'
+          : 'Downloading official Tailscale client (approve the 1-time UAC prompt) and signing in...',
+        'success'
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setAutoSettingUpTs(false);
     }
   };
 
@@ -647,11 +708,15 @@ export function PublicServersView({
                                   '',
                                 tailscaleAddress: srv.tailscale_address || '',
                                 hasInvite: Boolean(
-                                  localMatch?.connection_methods?.has_tailscale_invite
+                                  srv.tailscale_invite_url ||
+                                    srv.has_tailscale_invite ||
+                                    localMatch?.connection_methods?.has_tailscale_invite
                                 ),
+                                inviteUrl: srv.tailscale_invite_url || '',
                                 invitePossiblyExpired: Boolean(
                                   localMatch?.connection_methods?.tailscale_invite_possibly_expired
                                 ),
+                                publicListing: srv,
                               });
                             }}
                             className="text-xs font-semibold accent-text hover:underline shrink-0 cursor-pointer"
@@ -670,11 +735,48 @@ export function PublicServersView({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setJoinTarget(srv)}
+                      onClick={() => {
+                        const playitOn = srv.playit_enabled ?? true;
+                        if (!playitOn && srv.tailscale_enabled) {
+                          const localMatch = servers.find((s) => s.id === srv.local_server_id);
+                          const portVal =
+                            localMatch?.port ||
+                            Number((srv.tailscale_address || '').split(':')[1]) ||
+                            25565;
+                          setTsWizardTarget({
+                            serverId: srv.local_server_id || srv.id,
+                            serverName: srv.name,
+                            port: portVal,
+                            playitEnabled: false,
+                            playitAddress: '',
+                            tailscaleDomain:
+                              srv.tailscale_domain ||
+                              (srv.tailscale_address || '').split(':')[0] ||
+                              '',
+                            tailscaleAddress: srv.tailscale_address || srv.address,
+                            hasInvite: Boolean(
+                              srv.tailscale_invite_url ||
+                                srv.has_tailscale_invite ||
+                                localMatch?.connection_methods?.has_tailscale_invite
+                            ),
+                            inviteUrl: srv.tailscale_invite_url || '',
+                            invitePossiblyExpired: Boolean(
+                              localMatch?.connection_methods?.tailscale_invite_possibly_expired
+                            ),
+                            publicListing: srv,
+                          });
+                        } else {
+                          setJoinTarget(srv);
+                        }
+                      }}
                       className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                      <span>Join Server</span>
+                      <span>
+                        {!(srv.playit_enabled ?? true) && srv.tailscale_enabled
+                          ? 'Join via Tailscale'
+                          : 'Join Server'}
+                      </span>
                     </button>
                   </div>
                 </motion.article>
@@ -684,15 +786,15 @@ export function PublicServersView({
         )}
       </section>
 
-      {/* Modal 1: Ask User to Open playit.gg Tunnel Before Going Public */}
+      {/* Modal 1: Choose playit.gg OR Tailscale to Go Public */}
       <ModalShell
         open={Boolean(playitPromptServer)}
         onClose={() => setPlayitPromptServer(null)}
-        maxWidth="max-w-lg"
+        maxWidth="max-w-xl"
         ariaLabelledBy="playit-public-title"
       >
         {playitPromptServer && (
-          <div className="p-6 space-y-5">
+          <div className="p-6 space-y-5 max-h-[88vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl accent-pill flex items-center justify-center shrink-0">
@@ -703,88 +805,91 @@ export function PublicServersView({
                     id="playit-public-title"
                     className="font-display text-base font-bold text-[var(--text-primary)]"
                   >
-                    Open playit.gg Tunnel to Go Public
+                    Choose How Players Connect to Go Public
                   </h1>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    Publishing <strong className="text-[var(--text-primary)]">{playitPromptServer.name}</strong> requires a safe public tunnel address.
+                    Publish <strong className="text-[var(--text-primary)]">{playitPromptServer.name}</strong> using <strong>playit.gg</strong> (recommended for public) or <strong>Tailscale</strong> (trusted groups).
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setPlayitPromptServer(null)}
-                aria-label="Close playit.gg prompt"
+                aria-label="Close publish modal"
                 className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 flex items-start gap-2.5 text-xs text-[var(--text-secondary)] leading-relaxed">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>
-                ALauncher uses <strong className="text-[var(--text-primary)]">playit.gg</strong> so friends and public players connect via a safe tunnel domain (like <code className="font-mono">analyzing-polo.tun.ply.gg</code>) without ever revealing your real home IP.
-              </span>
-            </div>
+            {/* Option 1: playit.gg (Recommended Public Default) */}
+            <div className="p-4 rounded-2xl surface space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Globe className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  <span>Option 1: playit.gg Tunnel (Recommended for Public Players)</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                  Hides Home IP
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                Friends and public players connect via a safe tunnel domain (like <code className="font-mono">analyzing-polo.tun.ply.gg</code>) without ever revealing your real IP address.
+              </p>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {playitStatus?.installed ? (
-                <button
-                  type="button"
-                  disabled={startingPlayit}
-                  onClick={handleStartPlayitFromPrompt}
-                  className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
-                >
-                  {startingPlayit ? (
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                  )}
-                  <span>Start playit.gg Tunnel Now</span>
-                </button>
-              ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {playitStatus?.installed ? (
+                  <button
+                    type="button"
+                    disabled={startingPlayit}
+                    onClick={handleStartPlayitFromPrompt}
+                    className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    {startingPlayit ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                    )}
+                    <span>Start playit.gg Tunnel Now</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlayitPromptServer(null);
+                      onOpenPlayit();
+                    }}
+                    className="btn-primary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Open Multiplayer &amp; Install playit.gg</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
                     setPlayitPromptServer(null);
                     onOpenPlayit();
                   }}
-                  className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+                  className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer"
                 >
-                  <Globe className="w-4 h-4" aria-hidden="true" />
-                  <span>Open Multiplayer &amp; Install playit.gg</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Manage Tunnels</span>
                 </button>
-              )}
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setPlayitPromptServer(null);
-                  onOpenPlayit();
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!customAddrInput.trim()) return;
+                  handleToggleVisibility(playitPromptServer, 'public', {
+                    customAddress: customAddrInput.trim(),
+                    publishVia: 'playit',
+                  });
                 }}
-                className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+                className="pt-2 border-t border-[var(--border-subtle)] flex gap-2"
               >
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Manage Tunnels</span>
-              </button>
-            </div>
-
-            {/* Optional Manual Public Tunnel Address */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!customAddrInput.trim()) return;
-                handleToggleVisibility(playitPromptServer, 'public', customAddrInput.trim());
-              }}
-              className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5"
-            >
-              <label
-                htmlFor="manual-public-address"
-                className="block text-xs font-semibold text-[var(--text-secondary)]"
-              >
-                Already have a public playit.gg / custom domain address?
-              </label>
-              <div className="flex gap-2">
                 <input
                   id="manual-public-address"
                   type="text"
@@ -799,6 +904,125 @@ export function PublicServersView({
                   className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
                 >
                   Publish with Address
+                </button>
+              </form>
+            </div>
+
+            {/* Option 2: Tailscale (.ts.net + Reusable Share Link) */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleToggleVisibility(playitPromptServer, 'public', {
+                  publishVia: 'tailscale',
+                  tailscaleDomain: tsPromptDomain.trim() || undefined,
+                  tailscaleInviteUrl: tsPromptInvite.trim() || undefined,
+                });
+              }}
+              className="p-4 rounded-2xl surface space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Network className="w-4 h-4 accent-text" aria-hidden="true" />
+                  <span>Option 2: Publish with Tailscale (Trusted Friends &amp; Groups)</span>
+                </div>
+                {tsPromptStatus?.logged_in ? (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                    Tailscale Ready
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={autoSettingUpTs}
+                    onClick={handleAutoSetupTailscaleFromPrompt}
+                    className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
+                  >
+                    {autoSettingUpTs ? (
+                      <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="w-3 h-3 accent-text" aria-hidden="true" />
+                    )}
+                    <span>Auto-Setup Tailscale</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2 text-[11px] text-[var(--text-secondary)] leading-snug">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  Anyone who accepts your Tailscale share link can see your physical IP address to build a peer connection. Use Tailscale for trusted groups, or keep playit.gg enabled for untrusted public players.
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={tsPromptDomain}
+                    onChange={(e) => setTsPromptDomain(e.target.value)}
+                    placeholder="your-pc.tail1234.ts.net"
+                    className="input-field flex-1 px-3 py-2 rounded-xl text-xs font-mono"
+                  />
+                  <span className="px-2.5 py-2 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-secondary)]">
+                    :{playitPromptServer.port}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={tsPromptInvite}
+                    onChange={(e) => setTsPromptInvite(e.target.value)}
+                    placeholder={
+                      playitPromptServer.connection_methods?.has_tailscale_invite
+                        ? 'Reusable share link already saved (leave blank to keep, or paste a new one)'
+                        : 'Reusable share link: https://login.tailscale.com/admin/invite/...'
+                    }
+                    className="input-field flex-1 px-3 py-2 rounded-xl text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await api.openTailscaleShareConsole();
+                        onNotify('Opened Tailscale machine page — click Share → Copy invite link!', 'success');
+                      } catch (err) {
+                        onNotify((err as Error).message, 'error');
+                      }
+                    }}
+                    className="btn-secondary inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-[11px] font-semibold cursor-pointer shrink-0"
+                  >
+                    <ExternalLink className="w-3 h-3 accent-text" aria-hidden="true" />
+                    <span>Get Link</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const st = await api.getTailscaleStatus();
+                    setTsPromptStatus({
+                      installed: st.installed,
+                      logged_in: st.logged_in,
+                      self_dns_name: st.self_dns_name,
+                    });
+                    if (st.self_dns_name) setTsPromptDomain(st.self_dns_name);
+                  }}
+                  className="text-[11px] font-semibold accent-text hover:underline cursor-pointer"
+                >
+                  Re-check Tailscale
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    (!tsPromptDomain.trim() && !tsPromptStatus?.self_dns_name) ||
+                    togglingId === playitPromptServer.id
+                  }
+                  className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  <Network className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Publish with Tailscale</span>
                 </button>
               </div>
             </form>
@@ -889,10 +1113,16 @@ export function PublicServersView({
                           (chosen.tailscale_address || '').split(':')[0] ||
                           '',
                         tailscaleAddress: chosen.tailscale_address || '',
-                        hasInvite: Boolean(localMatch?.connection_methods?.has_tailscale_invite),
+                        hasInvite: Boolean(
+                          chosen.tailscale_invite_url ||
+                            chosen.has_tailscale_invite ||
+                            localMatch?.connection_methods?.has_tailscale_invite
+                        ),
+                        inviteUrl: chosen.tailscale_invite_url || '',
                         invitePossiblyExpired: Boolean(
                           localMatch?.connection_methods?.tailscale_invite_possibly_expired
                         ),
+                        publicListing: chosen,
                       });
                     }}
                     className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0"

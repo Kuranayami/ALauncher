@@ -267,6 +267,9 @@ def is_remote_request_blocked_route(method: str, path: str, safe_mode: bool) -> 
         "/api/tailscale/install",
         "/api/tailscale/login",
         "/api/tailscale/open-invite",
+        "/api/tailscale/auto-setup",
+        "/api/tailscale/auto-fill",
+        "/api/tailscale/open-share-console",
         "/api/app/update/apply",
     ):
         return "This action is restricted to the host PC for security."

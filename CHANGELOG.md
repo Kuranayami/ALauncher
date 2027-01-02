@@ -2,6 +2,17 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.3.1] — 1-Click Tailscale Auto-Setup, Tailscale Public Servers & SKlauncher Auto-Join
+
+### Added
+- **1-Click Tailscale Auto-Setup & Auto-Fill (`Multiplayer → Tailscale`)**:
+  - Automatically scans your PC for Tailscale; clicking **`Auto-Setup Tailscale`** / **`Auto-Setup & Sign In`** downloads and installs the official client if missing, launches one-time browser sign-in, polls live until connected, and automatically enables Tailscale & saves your full `.ts.net` MagicDNS domain to your servers.
+  - Added **`Get Share Link`** (opens your exact machine page in Tailscale Admin) and **`Paste & Save`** (plus automatic clipboard capture on return / paste) to save reusable share links in seconds.
+- **Publish Public Servers via playit.gg, Tailscale, OR Both**:
+  - Toggling a server to **Public** now supports **playit.gg**, **Tailscale (`.ts.net` + Reusable Share Link)**, or **both side by side** in both the local directory and the Cloudflare Worker (`directory-worker/`).
+- **End-to-End Tailscale Join → Accept Invite → SKlauncher + Mods + Copy-Paste Flow**:
+  - Players clicking **Connect / Join via Tailscale** get 1-click Tailscale auto-setup if missing, jump straight to the owner's reusable share link on `login.tailscale.com` to accept once set up, and on subsequent joins go straight into **SKlauncher 4.0** (auto-creating a dedicated instance, downloading required client mods & resource pack, and showing copy-paste instructions with the full `.ts.net:port` address).
+
 ## [v1.3.0] — Per-Server playit.gg + Tailscale Dual Connection & 1-Click Self-Updater
 
 ### Added
