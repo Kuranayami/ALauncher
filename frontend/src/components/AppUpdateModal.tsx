@@ -93,7 +93,7 @@ export function AppUpdateModal({
               <p className="text-xs text-[var(--text-secondary)]">
                 Current version:{' '}
                 <code className="font-mono text-[var(--text-primary)]">
-                  v{updateInfo?.current_version || '1.3.1'}
+                  v{updateInfo?.current_version || '1.3.2'}
                 </code>{' '}
                 · {modeLabel}
               </p>
@@ -178,7 +178,7 @@ export function AppUpdateModal({
                 You&apos;re up to date!
               </div>
               <p className="text-xs text-[var(--text-secondary)]">
-                ALauncher <code className="font-mono text-[var(--text-primary)]">v{updateInfo?.current_version || '1.3.1'}</code> is the latest official release.
+                ALauncher <code className="font-mono text-[var(--text-primary)]">v{updateInfo?.current_version || '1.3.2'}</code> is the latest official release.
               </p>
             </div>
           )}

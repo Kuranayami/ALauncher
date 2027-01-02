@@ -248,7 +248,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ALauncher API",
-    version="1.3.1",
+    version="1.3.2",
     description="Local Minecraft Server Launcher supporting Vanilla, Fabric, Forge, NeoForge, Paper, custom mods & modpacks.",
     lifespan=lifespan,
 )
@@ -483,12 +483,30 @@ async def api_system_info() -> dict[str, Any]:
 
 
 _external_shutdown_hook: Callable[[], None] | None = None
+_desktop_show_hook: Callable[[], bool] | None = None
 
 
 def register_shutdown_hook(hook: Callable[[], None] | None) -> None:
     """Allows desktop wrapper (ALauncher.exe) to hook graceful exit when triggered from UI."""
     global _external_shutdown_hook
     _external_shutdown_hook = hook
+
+
+def register_show_window_hook(hook: Callable[[], bool] | None) -> None:
+    """Allows desktop wrapper (ALauncher.exe) to restore its tray-hidden window when relaunched."""
+    global _desktop_show_hook
+    _desktop_show_hook = hook
+
+
+@app.post("/api/desktop/show")
+async def api_desktop_show_window() -> dict[str, Any]:
+    if _desktop_show_hook is None:
+        return {"shown": False}
+    try:
+        shown = bool(_desktop_show_hook())
+        return {"shown": shown}
+    except Exception:
+        return {"shown": False}
 
 
 @app.post("/api/system/open-browser")

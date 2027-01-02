@@ -8,7 +8,7 @@
 <p><strong>Host the Minecraft server itself. Leave the setup, mod filtering, and tunnels to ALauncher.</strong></p>
 
 <p>
-  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.3.1-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.3.1" /></a>
+  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.3.2-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.3.2" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-ALL%20RIGHTS%20RESERVED-ef4444?style=for-the-badge" alt="All Rights Reserved" /></a>
   <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-10b981?style=for-the-badge" alt="Cross-platform" />
   <img src="https://img.shields.io/badge/MODE-DESKTOP%20EXE%20%2B%20WEB%20UI-3b5bfd?style=for-the-badge" alt="Desktop EXE and Web UI" />
@@ -81,6 +81,7 @@
 
 ## What's New
 
+- **[v1.3.2: Run in Background on Close (System Tray) & Windows 1-Click Self-Updater Fix](CHANGELOG.md)**
 - **[v1.3.1: 1-Click Tailscale Auto-Setup & Auto-Fill, Tailscale Public Publishing & Tailscale → SKlauncher Join Flow](CHANGELOG.md)**
 - **[v1.3.0: 1-Click In-App Self-Updater & Per-Server playit.gg + Tailscale Dual Connection Mode](CHANGELOG.md)**
 - **[v1.2.0: Original Control Studio Redesign, Public/Private Server Dashboard (playit.gg + Cloudflare Worker), SKlauncher 4.0 Auto-Join & Legal/Privacy/A11y](CHANGELOG.md)**

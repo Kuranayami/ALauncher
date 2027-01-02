@@ -2,6 +2,21 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.3.2] — Run in Background (System Tray) & Windows Self-Updater Fix
+
+### Added
+- **Run in Background on Close (Native System Tray)**:
+  - Clicking **`X`** (or pressing `Alt+F4`) now hides ALauncher cleanly to your Windows System Tray instead of killing your running Minecraft servers and tunnels!
+  - Left-click the tray icon — or double-click `ALauncher.exe` again — to instantly bring the window back without spawning a duplicate.
+  - Right-click the tray icon to **Open ALauncher**, **Open in Browser (`127.0.0.1:8765`)**, or **Quit ALauncher (Stop All Servers)**.
+  - Configurable in **Settings → Run in background when closing window (System Tray)** (enabled by default, with a **Quit ALauncher Completely** button).
+
+### Fixed
+- **Windows `ALauncher.exe` Self-Updater Swap & Auto-Relaunch**:
+  - Removed the conflicting `DETACHED_PROCESS` flag when spawning hidden `powershell.exe` (combining `CREATE_NO_WINDOW` with `DETACHED_PROCESS` caused Windows to exit `powershell.exe` before running `apply-update.ps1`).
+  - Updated `apply-update.ps1` to wait for **both** the PyInstaller Python child process and the PyInstaller bootloader parent process (plus any process holding `ALauncher.exe`), retry up to 30 times against OneDrive / Defender transient file locks, verify the copied file size before cleanup, write diagnostics to `data/updates/last-update.log`, and relaunch automatically.
+  - Added a live automated Windows PowerShell swap regression test in `tests/test_app_updater.py`.
+
 ## [v1.3.1] — 1-Click Tailscale Auto-Setup, Tailscale Public Servers & SKlauncher Auto-Join
 
 ### Added

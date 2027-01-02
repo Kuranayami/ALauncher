@@ -66,7 +66,7 @@ FRONTEND_DIST_DIR = BUNDLE_DIR / "frontend" / "dist"
 CONFIG_FILE = DATA_DIR / "config.json"
 SERVERS_INDEX_FILE = DATA_DIR / "servers.json"
 
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.3.2"
 USER_AGENT = f"ALauncher/{APP_VERSION} (Minecraft Server Launcher; localhost)"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -82,6 +82,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_jvm_preset": "aikar",
     "auto_accept_eula": True,
     "auto_download_java": True,
+    "close_to_tray": True,
     "theme": "emerald",
     "public_directory_url": "",
 }

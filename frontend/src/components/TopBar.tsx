@@ -118,7 +118,7 @@ function MaximizeIcon({ restored }: { restored: boolean }) {
 
 export function TopBar({
   theme,
-  appVersion = '1.3.1',
+  appVersion = '1.3.2',
   pageLabel,
   javaCount,
   runningCount,
@@ -434,8 +434,8 @@ export function TopBar({
             <button
               type="button"
               onClick={onCloseWindow}
-              aria-label="Close ALauncher"
-              title="Close"
+              aria-label="Hide ALauncher to system tray"
+              title="Hide to system tray (keeps servers running)"
               className="titlebar-winbtn titlebar-winbtn-close w-8 h-7 rounded-md flex items-center justify-center cursor-pointer"
             >
               <X className="w-3.5 h-3.5" strokeWidth={1.65} aria-hidden="true" />

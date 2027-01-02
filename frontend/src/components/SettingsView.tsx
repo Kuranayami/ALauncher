@@ -54,6 +54,7 @@ export function SettingsView({
   );
   const [autoEula, setAutoEula] = useState(settings?.auto_accept_eula ?? true);
   const [autoJava, setAutoJava] = useState(settings?.auto_download_java ?? true);
+  const [closeToTray, setCloseToTray] = useState(settings?.close_to_tray ?? true);
   const [publicDirectoryUrl, setPublicDirectoryUrl] = useState(
     settings?.public_directory_url || ''
   );
@@ -75,6 +76,7 @@ export function SettingsView({
     setDefaultPreset(settings.default_jvm_preset);
     setAutoEula(settings.auto_accept_eula);
     setAutoJava(settings.auto_download_java);
+    setCloseToTray(settings.close_to_tray ?? true);
     setPublicDirectoryUrl(settings.public_directory_url || '');
   }, [settings]);
 
@@ -97,6 +99,7 @@ export function SettingsView({
         default_jvm_preset: defaultPreset,
         auto_accept_eula: autoEula,
         auto_download_java: autoJava,
+        close_to_tray: closeToTray,
         theme,
         public_directory_url: publicDirectoryUrl.trim(),
       });
@@ -348,7 +351,7 @@ export function SettingsView({
                 Software Updates
               </h2>
               <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-[var(--bg-chip)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-                v{systemInfo?.version || '1.3.1'}
+                v{systemInfo?.version || '1.3.2'}
               </span>
               {updateInfo?.update_available && (
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/18 text-emerald-300 border border-emerald-500/35">
@@ -604,6 +607,38 @@ export function SettingsView({
               className="w-4 h-4 accent-range"
             />
           </label>
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                Run in background when closing window (System Tray)
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                Clicking X hides ALauncher to the system tray so running Minecraft servers &amp; tunnels never stop accidentally. Click the tray icon (or reopen ALauncher) to bring it back, or right-click tray → Quit.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={closeToTray}
+              onChange={(e) => setCloseToTray(e.target.checked)}
+              className="w-4 h-4 accent-range"
+            />
+          </label>
+          {typeof window !== 'undefined' && Boolean(window.pywebview?.api?.quit_app) && (
+            <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[11px] text-[var(--text-muted)]">
+                Need to completely exit ALauncher and stop all running Minecraft servers?
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  window.pywebview?.api?.quit_app?.();
+                }}
+                className="btn-danger px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                Quit ALauncher Completely
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

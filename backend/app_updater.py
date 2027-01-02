@@ -237,52 +237,112 @@ def _safe_extract_tar_gz(archive_path: Path, dest_dir: Path) -> None:
         tf.extractall(dest_dir, filter="data" if sys.version_info >= (3, 12) else None)
 
 
-def _schedule_windows_exe_swap(new_exe: Path, target_exe: Path, pid: int, relaunch_args: list[str]) -> Path:
-    """Write and launch a windowless PowerShell script that swaps ALauncher.exe once this PID exits."""
+def _schedule_windows_exe_swap(
+    new_exe: Path,
+    target_exe: Path,
+    pid: int,
+    relaunch_args: list[str],
+    *,
+    parent_pid: int | None = None,
+    relaunch: bool = True,
+) -> Path:
+    """Write and launch a hidden PowerShell script that waits for all target EXE processes to exit, swaps cleanly, and relaunches."""
+    UPDATES_DIR.mkdir(parents=True, exist_ok=True)
     script_path = UPDATES_DIR / "apply-update.ps1"
+    log_path = UPDATES_DIR / "last-update.log"
     args_literal = ", ".join("'" + a.replace("'", "''") + "'" for a in relaunch_args)
     arg_expr = f"@({args_literal})" if relaunch_args else "@()"
+    ppid_val = int(parent_pid) if parent_pid and parent_pid > 0 else 0
+    relaunch_flag = "$true" if relaunch else "$false"
     ps_src = f"""$ErrorActionPreference = 'Stop'
-$targetPid = {pid}
+$targetPid = {int(pid)}
+$parentPid = {ppid_val}
 $newExe = '{str(new_exe).replace("'", "''")}'
 $targetExe = '{str(target_exe).replace("'", "''")}'
 $backupExe = "$targetExe.old"
+$logFile = '{str(log_path).replace("'", "''")}'
+$doRelaunch = {relaunch_flag}
 
-for ($i = 0; $i -lt 45; $i++) {{
-  if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
+function Write-Log([string]$msg) {{
+  try {{
+    Add-Content -Path $logFile -Value ("[" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue
+  }} catch {{}}
+}}
+
+Write-Log "Updater started (pid=$targetPid, parentPid=$parentPid, target=$targetExe)"
+
+# 1. Wait for Python child PID + PyInstaller bootloader parent PID + any process executing $targetExe
+$targetNorm = $targetExe.ToLowerInvariant()
+for ($i = 0; $i -lt 60; $i++) {{
+  $childAlive = $null -ne (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)
+  $parentAlive = $false
+  if ($parentPid -gt 0) {{
+    $pp = Get-Process -Id $parentPid -ErrorAction SilentlyContinue
+    if ($pp -and $pp.Path -and $pp.Path.ToLowerInvariant() -eq $targetNorm) {{
+      $parentAlive = $true
+    }}
+  }}
+  $sameExeAlive = $false
+  try {{
+    $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -and $_.Path.ToLowerInvariant() -eq $targetNorm }}
+    if ($procs) {{ $sameExeAlive = $true }}
+  }} catch {{}}
+
+  if (-not $childAlive -and -not $parentAlive -and -not $sameExeAlive) {{ break }}
   Start-Sleep -Milliseconds 350
 }}
-Start-Sleep -Milliseconds 400
+Start-Sleep -Milliseconds 500
 
+# 2. Swap EXE cleanly with retries (handles OneDrive / Defender transient locks)
+$expectedLen = (Get-Item -LiteralPath $newExe).Length
 $swapped = $false
-for ($try = 0; $try -lt 15; $try++) {{
+for ($try = 0; $try -lt 30; $try++) {{
   try {{
-    if (Test-Path $backupExe) {{ Remove-Item -Force $backupExe -ErrorAction SilentlyContinue }}
-    if (Test-Path $targetExe) {{ Move-Item -Force $targetExe $backupExe }}
-    Copy-Item -Force $newExe $targetExe
-    $swapped = $true
-    break
+    if (Test-Path -LiteralPath $backupExe) {{
+      Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
+    }}
+    if (Test-Path -LiteralPath $targetExe) {{
+      Move-Item -LiteralPath $targetExe -Destination $backupExe -Force
+    }}
+    Copy-Item -LiteralPath $newExe -Destination $targetExe -Force
+    $actualLen = (Get-Item -LiteralPath $targetExe).Length
+    if ($actualLen -eq $expectedLen) {{
+      $swapped = $true
+      Write-Log "Swap succeeded on attempt $($try + 1) ($actualLen bytes)"
+      break
+    }}
   }} catch {{
+    Write-Log "Swap attempt $($try + 1) retrying: $($_.Exception.Message)"
     Start-Sleep -Milliseconds 400
   }}
 }}
 
 if ($swapped) {{
-  Remove-Item -Force $backupExe -ErrorAction SilentlyContinue
-  Remove-Item -Force $newExe -ErrorAction SilentlyContinue
-  $launchArgs = {arg_expr}
-  if ($launchArgs.Count -gt 0) {{
-    Start-Process -FilePath $targetExe -ArgumentList $launchArgs -WorkingDirectory (Split-Path $targetExe)
-  }} else {{
-    Start-Process -FilePath $targetExe -WorkingDirectory (Split-Path $targetExe)
+  Remove-Item -LiteralPath $backupExe -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $newExe -Force -ErrorAction SilentlyContinue
+  if ($doRelaunch) {{
+    $launchArgs = {arg_expr}
+    Write-Log "Relaunching $targetExe"
+    if ($launchArgs.Count -gt 0) {{
+      Start-Process -FilePath $targetExe -ArgumentList $launchArgs -WorkingDirectory (Split-Path -Parent $targetExe)
+    }} else {{
+      Start-Process -FilePath $targetExe -WorkingDirectory (Split-Path -Parent $targetExe)
+    }}
   }}
-}} elseif (Test-Path $backupExe) {{
-  Move-Item -Force $backupExe $targetExe -ErrorAction SilentlyContinue
+}} else {{
+  Write-Log "Swap failed after retries; restoring backup if present"
+  if ((Test-Path -LiteralPath $backupExe) -and (-not (Test-Path -LiteralPath $targetExe))) {{
+    Move-Item -LiteralPath $backupExe -Destination $targetExe -Force -ErrorAction SilentlyContinue
+  }}
 }}
 """
     script_path.write_text(ps_src, encoding="utf-8")
 
-    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | 0x00000008 | 0x00000200
+    # IMPORTANT: Never combine CREATE_NO_WINDOW (0x08000000) with DETACHED_PROCESS (0x00000008);
+    # on Windows those flags conflict and cause powershell.exe to exit immediately before running!
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
+        subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
+    )
     subprocess.Popen(
         [
             "powershell.exe",
@@ -295,6 +355,9 @@ if ($swapped) {{
             str(script_path),
         ],
         cwd=str(UPDATES_DIR),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         creationflags=creationflags,
         env=clean_subprocess_env(),
         close_fds=True,
@@ -385,7 +448,13 @@ async def apply_app_update(
             progress_cb(0.92, f"Verified ALauncher v{latest}! Scheduling seamless restart...")
 
         relaunch_args = [a for a in sys.argv[1:] if a in ("--web",)]
-        _schedule_windows_exe_swap(staged_exe, target_exe, os.getpid(), relaunch_args)
+        _schedule_windows_exe_swap(
+            staged_exe,
+            target_exe,
+            os.getpid(),
+            relaunch_args,
+            parent_pid=os.getppid(),
+        )
 
         if progress_cb:
             progress_cb(1.0, f"Restarting into ALauncher v{latest}...")

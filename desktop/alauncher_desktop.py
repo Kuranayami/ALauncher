@@ -306,6 +306,30 @@ def _is_backend_healthy(host: str, port: int, timeout: float = 0.6) -> bool:
         return False
 
 
+def _try_show_existing_desktop(host: str, port: int, timeout: float = 1.0) -> bool:
+    """If ALauncher.exe is already running hidden in the system tray, ask it to pop back up."""
+    url = f"http://{host}:{port}/api/desktop/show"
+    try:
+        req = urllib.request.Request(
+            url,
+            data=b"{}",
+            method="POST",
+            headers={
+                "Host": f"{host}:{port}",
+                "Content-Type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status == 200:
+                import json
+
+                payload = json.loads(resp.read().decode("utf-8", errors="replace"))
+                return bool(payload.get("shown"))
+    except Exception:
+        pass
+    return False
+
+
 class EmbeddedBackend:
     """Runs ALauncher's FastAPI + Uvicorn server in a background thread when not already running."""
 
@@ -396,9 +420,223 @@ class DesktopBridge:
         self._is_maximized: bool = False
         self._restore_bounds: tuple[int, int, int, int] | None = None
         self._resize_session: dict[str, Any] | None = None
+        self._allow_real_close: bool = False
+        self._tray_icon: Any = None
+        self._tray_balloon_shown: bool = False
+        self._on_quit_cb: Any = None
 
     def attach_window(self, window: Any) -> None:
         self._window = window
+
+    def set_quit_callback(self, cb: Any) -> None:
+        self._on_quit_cb = cb
+
+    def _should_close_to_tray(self) -> bool:
+        if self._allow_real_close:
+            return False
+        try:
+            from backend.config import load_settings
+
+            return bool(load_settings().get("close_to_tray", True))
+        except Exception:
+            return True
+
+    def setup_tray(self, ico_path: Path) -> None:
+        """Create a native Windows system tray icon (WinForms NotifyIcon) so closing hides to background safely."""
+        if platform.system() != "Windows":
+            return
+
+        def _init_winforms_tray() -> None:
+            if self._tray_icon is not None:
+                return
+            try:
+                import clr
+
+                clr.AddReference("System.Windows.Forms")
+                clr.AddReference("System.Drawing")
+                from System.Drawing import Icon, SystemIcons
+                from System.Windows.Forms import (
+                    ContextMenuStrip,
+                    MouseButtons,
+                    NotifyIcon,
+                    ToolStripMenuItem,
+                    ToolStripSeparator,
+                )
+
+                tray = NotifyIcon()
+                try:
+                    tray.Icon = Icon(str(ico_path)) if ico_path.exists() else SystemIcons.Application
+                except Exception:
+                    tray.Icon = SystemIcons.Application
+                tray.Text = "ALauncher — Minecraft Server Launcher"
+
+                menu = ContextMenuStrip()
+
+                open_item = ToolStripMenuItem("Open ALauncher")
+                open_item.Click += lambda _s, _e: self.show_window()
+                menu.Items.Add(open_item)
+
+                web_item = ToolStripMenuItem("Open in Browser (127.0.0.1:8765)")
+                web_item.Click += lambda _s, _e: self.open_in_browser()
+                menu.Items.Add(web_item)
+
+                menu.Items.Add(ToolStripSeparator())
+
+                quit_item = ToolStripMenuItem("Quit ALauncher (Stop All Servers)")
+                quit_item.Click += lambda _s, _e: self.quit_app()
+                menu.Items.Add(quit_item)
+
+                tray.ContextMenuStrip = menu
+
+                def _on_mouse_click(_sender: Any, args: Any) -> None:
+                    try:
+                        if args.Button == MouseButtons.Left:
+                            self.show_window()
+                    except Exception:
+                        self.show_window()
+
+                tray.MouseClick += _on_mouse_click
+                tray.DoubleClick += lambda _s, _e: self.show_window()
+                tray.Visible = True
+                self._tray_icon = tray
+            except Exception:
+                self._tray_icon = None
+
+        self._run_on_ui_thread(_init_winforms_tray)
+
+    def _dispose_tray(self) -> None:
+        tray = self._tray_icon
+        if tray is None:
+            return
+        self._tray_icon = None
+
+        def _cleanup() -> None:
+            try:
+                tray.Visible = False
+                tray.Dispose()
+            except Exception:
+                pass
+
+        self._run_on_ui_thread(_cleanup)
+
+    def show_window(self) -> bool:
+        """Restore and bring ALauncher window back from the system tray / background."""
+        if self._window is None:
+            return False
+        if platform.system() == "Windows":
+            def _restore_win() -> None:
+                try:
+                    import clr
+
+                    clr.AddReference("System.Windows.Forms")
+                    from System.Windows.Forms import FormWindowState
+
+                    native = getattr(self._window, "native", None)
+                    if native is not None:
+                        native.Show()
+                        if native.WindowState == FormWindowState.Minimized:
+                            native.WindowState = FormWindowState.Normal
+                        native.ShowInTaskbar = True
+                        native.Activate()
+                    else:
+                        self._window.show()
+                except Exception:
+                    try:
+                        self._window.show()
+                    except Exception:
+                        pass
+                hwnd = self.refresh_hwnd()
+                if hwnd:
+                    try:
+                        ctypes.windll.user32.ShowWindow(ctypes.c_void_p(hwnd), 9)  # SW_RESTORE
+                        ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
+                    except Exception:
+                        pass
+
+            self._run_on_ui_thread(_restore_win)
+            return True
+
+        if platform.system() == "Linux":
+            def _restore_gtk() -> None:
+                try:
+                    self._window.show()
+                except Exception:
+                    pass
+                gtk_win = self._get_gtk_window()
+                if gtk_win is not None:
+                    try:
+                        gtk_win.present()
+                    except Exception:
+                        pass
+
+            self._run_on_gtk_thread(_restore_gtk)
+            return True
+
+        try:
+            self._window.show()
+            return True
+        except Exception:
+            return False
+
+    def hide_to_tray(self) -> bool:
+        """Hide window cleanly into background/system tray without stopping any Minecraft servers or tunnels."""
+        if self._window is None:
+            return False
+        if platform.system() == "Windows":
+            def _hide_win() -> None:
+                try:
+                    native = getattr(self._window, "native", None)
+                    if native is not None:
+                        native.Hide()
+                    else:
+                        self._window.hide()
+                except Exception:
+                    try:
+                        self._window.hide()
+                    except Exception:
+                        pass
+                if self._tray_icon is not None and not self._tray_balloon_shown:
+                    self._tray_balloon_shown = True
+                    try:
+                        import clr
+
+                        clr.AddReference("System.Windows.Forms")
+                        from System.Windows.Forms import ToolTipIcon
+
+                        self._tray_icon.ShowBalloonTip(
+                            4000,
+                            "ALauncher is running in the background",
+                            "Your Minecraft servers & tunnels stay online. Click this icon to reopen, or right-click to Quit.",
+                            ToolTipIcon.Info,
+                        )
+                    except Exception:
+                        pass
+
+            self._run_on_ui_thread(_hide_win)
+            return True
+
+        try:
+            self._window.hide()
+            return True
+        except Exception:
+            return False
+
+    def quit_app(self) -> bool:
+        """Explicitly quit ALauncher completely (used by Tray -> Quit, Settings -> Quit, and Self-Updater)."""
+        self._allow_real_close = True
+        self._dispose_tray()
+        if self._on_quit_cb is not None:
+            try:
+                self._on_quit_cb()
+            except Exception:
+                pass
+        if self._window is None:
+            return False
+        try:
+            self._window.destroy()
+            return True
+        except Exception:
+            return False
 
     def refresh_hwnd(self) -> int:
         if not self._hwnd and self._window is not None:
@@ -782,11 +1020,9 @@ class DesktopBridge:
     def close_window(self) -> bool:
         if self._window is None:
             return False
-        try:
-            self._window.destroy()
-            return True
-        except Exception:
-            return False
+        if self._should_close_to_tray():
+            return self.hide_to_tray()
+        return self.quit_app()
 
 
 def _resolve_icon_path() -> Path:
@@ -869,10 +1105,16 @@ def main() -> int:
 
     _enable_windows_dpi_and_app_id()
 
+    # If ALauncher Desktop is already running in the background tray, restore its window instead of opening a duplicate!
+    if _is_backend_healthy(args.host, args.port, timeout=0.6):
+        if _try_show_existing_desktop(args.host, args.port, timeout=1.0):
+            return 0
+
     backend = EmbeddedBackend(host=args.host, port=args.port)
     backend.ensure_running(timeout=15.0)
 
     from backend.config import DATA_DIR, ensure_dirs, load_settings
+    from backend.main import register_show_window_hook, register_shutdown_hook
 
     ensure_dirs()
     settings = load_settings()
@@ -910,12 +1152,36 @@ def main() -> int:
     )
     bridge.attach_window(window)
 
+    def _on_quit_backend() -> None:
+        try:
+            if backend._server is not None:
+                backend._server.should_exit = True
+        except Exception:
+            pass
+
+    bridge.set_quit_callback(_on_quit_backend)
+
+    # Register show-window & real-shutdown hooks so relaunching EXE restores from tray
+    # and self-updater / explicit Quit always exit cleanly (never intercepted by tray!)
+    register_show_window_hook(bridge.show_window)
+    register_shutdown_hook(bridge.quit_app)
+
+    def _on_closing() -> bool | None:
+        if bridge._should_close_to_tray():
+            bridge.hide_to_tray()
+            return False
+        bridge._dispose_tray()
+        return True
+
+    window.events.closing += _on_closing
+
     def _on_shown() -> None:
         if platform.system() == "Windows":
             hwnd = bridge.refresh_hwnd()
             if hwnd:
                 _apply_win11_frameless_style(hwnd, initial_mode, maximized=False)
                 _apply_win32_window_icon(hwnd, ico_path)
+            bridge.setup_tray(ico_path)
 
     window.events.shown += _on_shown
 
@@ -933,6 +1199,7 @@ def main() -> int:
             icon=str(ico_path) if ico_path.exists() else None,
         )
     finally:
+        bridge._dispose_tray()
         backend.stop()
 
     return 0

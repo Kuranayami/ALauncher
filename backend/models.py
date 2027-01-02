@@ -135,6 +135,7 @@ class SettingsUpdateRequest(BaseModel):
     default_jvm_preset: JvmPreset | None = None
     auto_accept_eula: bool | None = None
     auto_download_java: bool | None = None
+    close_to_tray: bool | None = None
     theme: Literal["violet", "emerald", "nether", "end", "ocean", "daylight"] | None = None
     public_directory_url: str | None = None
 

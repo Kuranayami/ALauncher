@@ -256,6 +256,7 @@ def is_remote_request_blocked_route(method: str, path: str, safe_mode: bool) -> 
         "/api/system/shutdown",
         "/api/system/open-browser",
         "/api/system/pick-folder",
+        "/api/desktop/show",
         "/api/servers/import/inspect-folder",
         "/api/servers/import/folder",
         "/api/settings",

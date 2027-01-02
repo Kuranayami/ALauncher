@@ -422,6 +422,7 @@ export interface GlobalSettings {
   default_jvm_preset: JvmPreset;
   auto_accept_eula: boolean;
   auto_download_java: boolean;
+  close_to_tray?: boolean;
   theme?: 'violet' | 'emerald' | 'nether' | 'end' | 'ocean' | 'daylight';
   public_directory_url?: string;
 }
@@ -678,6 +679,8 @@ export interface PyWebviewDesktopApi {
   step_resize?: () => Promise<boolean>;
   end_resize?: () => Promise<boolean>;
   close_window?: () => Promise<boolean>;
+  quit_app?: () => Promise<boolean>;
+  show_window?: () => Promise<boolean>;
 }
 
 declare global {

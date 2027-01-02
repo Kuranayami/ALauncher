@@ -141,6 +141,52 @@ class AppUpdaterTests(unittest.TestCase):
             self.assertTrue(body["can_auto_update"])
             self.assertTrue(body["asset_ready"])
 
+    def test_windows_exe_swap_script_actually_executes_and_replaces_file(self):
+        import platform
+        import subprocess
+        import sys
+        import time
+
+        if platform.system().lower() != "windows":
+            self.skipTest("Windows-only live PowerShell swap test")
+
+        from backend import app_updater
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            target_exe = tmp_path / "ALauncher.exe"
+            staged_exe = tmp_path / "ALauncher-new.exe"
+            target_exe.write_bytes(b"MZ-OLD-VERSION-1.3.0")
+            staged_exe.write_bytes(b"MZ-NEW-VERSION-1.3.2-REPLACED")
+
+            # Spawn a short-lived dummy process so the swap script actually waits for PID exit
+            dummy = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(0.4)"],
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+
+            with patch.object(app_updater, "UPDATES_DIR", tmp_path / "updates"):
+                app_updater._schedule_windows_exe_swap(
+                    staged_exe,
+                    target_exe,
+                    dummy.pid,
+                    [],
+                    parent_pid=0,
+                    relaunch=False,
+                )
+
+            dummy.wait(timeout=5)
+            # Wait up to 8s for PowerShell to complete the swap
+            deadline = time.time() + 8.0
+            while time.time() < deadline:
+                if target_exe.exists() and target_exe.read_bytes() == b"MZ-NEW-VERSION-1.3.2-REPLACED":
+                    break
+                time.sleep(0.25)
+
+            self.assertEqual(target_exe.read_bytes(), b"MZ-NEW-VERSION-1.3.2-REPLACED")
+            self.assertFalse(staged_exe.exists())
+            self.assertTrue((tmp_path / "updates" / "last-update.log").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
