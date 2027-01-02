@@ -248,7 +248,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ALauncher API",
-    version="1.3.3",
+    version="1.3.4",
     description="Local Minecraft Server Launcher supporting Vanilla, Fabric, Forge, NeoForge, Paper, custom mods & modpacks.",
     lifespan=lifespan,
 )

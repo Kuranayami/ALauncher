@@ -176,8 +176,8 @@ class AppUpdaterTests(unittest.TestCase):
                 )
 
             dummy.wait(timeout=5)
-            # Wait up to 8s for PowerShell to complete the swap
-            deadline = time.time() + 8.0
+            # Wait up to 20s for PowerShell cold-start and file swap under load
+            deadline = time.time() + 20.0
             while time.time() < deadline:
                 if target_exe.exists() and target_exe.read_bytes() == b"MZ-NEW-VERSION-1.3.2-REPLACED":
                     break

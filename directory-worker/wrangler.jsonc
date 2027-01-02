@@ -12,7 +12,7 @@
   "kv_namespaces": [
     {
       "binding": "SERVERS_KV",
-      "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+      "id": "7acacce954d84b06b9ca81ef0c69a466"
     }
   ]
 }

@@ -246,6 +246,10 @@ class TailscaleAndPerServerConnectionTests(unittest.TestCase):
                 patch("backend.config.SERVERS_DIR", tmp_path / "servers"),
                 patch("backend.config.DATA_DIR", tmp_path),
                 patch("backend.public_directory.pick_live_playit_addresses", return_value=("", "")),
+                patch(
+                    "backend.public_directory.publish_heartbeat_to_registry",
+                    return_value={"published_remote": False, "reason": "test_mock"},
+                ),
             ):
                 client = TestClient(app, base_url="http://127.0.0.1:8765")
                 r = client.post(

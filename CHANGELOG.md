@@ -2,6 +2,13 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.3.4] — Global Live Public Server Directory Built-In
+
+### Added
+- **Global Public Server Directory Enabled Out of the Box**:
+  - Connected ALauncher by default to the live Cloudflare Edge directory (`https://alauncher-public-directory.kuralauncher.workers.dev`) so every ALauncher user worldwide — and [kuralauncher.ai.studio](https://kuralauncher.ai.studio/) — shares the same live **Public Servers** list automatically without any manual configuration.
+  - Existing installations seamlessly upgrade from Local Showcase Mode to the live Global Directory on update.
+
 ## [v1.3.3] — Tailscale App Auto-Open, Centered Modal Width Fix & Progress Bar Polish
 
 ### Fixed

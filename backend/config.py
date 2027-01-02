@@ -66,8 +66,9 @@ FRONTEND_DIST_DIR = BUNDLE_DIR / "frontend" / "dist"
 CONFIG_FILE = DATA_DIR / "config.json"
 SERVERS_INDEX_FILE = DATA_DIR / "servers.json"
 
-APP_VERSION = "1.3.3"
+APP_VERSION = "1.3.4"
 USER_AGENT = f"ALauncher/{APP_VERSION} (Minecraft Server Launcher; localhost)"
+DEFAULT_PUBLIC_DIRECTORY_URL = "https://alauncher-public-directory.kuralauncher.workers.dev"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "curseforge_api_key": "",
@@ -84,7 +85,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "auto_download_java": True,
     "close_to_tray": True,
     "theme": "emerald",
-    "public_directory_url": "",
+    "public_directory_url": DEFAULT_PUBLIC_DIRECTORY_URL,
 }
 
 _lock = threading.RLock()
@@ -108,6 +109,9 @@ def load_settings() -> dict[str, Any]:
             data = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
             merged = DEFAULT_SETTINGS.copy()
             merged.update(data)
+            # Upgrade existing installs that had empty public_directory_url before global directory launch
+            if not str(merged.get("public_directory_url") or "").strip():
+                merged["public_directory_url"] = DEFAULT_PUBLIC_DIRECTORY_URL
             return merged
         except Exception:
             return DEFAULT_SETTINGS.copy()
