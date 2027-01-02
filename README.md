@@ -105,12 +105,14 @@ Hosting a Minecraft server for friends shouldn't mean wrestling with terminal wi
 ALauncher turns self-hosting into a clean, native launcher experience. Run it as a **frameless Windows 11 desktop app (`ALauncher.exe`)** or as a **silent local website (`http://127.0.0.1:8765`)**—both connect to the exact same local backend and `data/` folder with instant live sync.
 
 - 🚀 **Every Server Engine in 1 Click** — Provision Vanilla, Fabric, Forge, NeoForge, Paper, or **Java + Bedrock Crossplay** (`GeyserMC + Floodgate`), with automatic SHA-256 verified portable **Eclipse Temurin Java** (25, 21, 17, 8).
-- 🛡️ **5-Layer Client-Mod Filter** — Hides pure client-only modpacks in Content Hub, pre-verifies `.mrpack` and CurseForge mods via Modrinth SHA-1 and CurseForge tags before downloading, strips client shaders/resourcepacks, and inspects Fabric/Forge/NeoForge manifests, dependencies, and client-only mixins so modpack servers start cleanly.
-- 🌐 **Play with Friends (`playit.gg`) Built In** — 1-click download & SHA-256 verification of the official `playitd` daemon, guided browser pairing, and live `.joinmc.link` copy chips right inside ALauncher—no router port forwarding and your home IP stays private.
+- 🌍 **Global Live Public Server Directory & SKlauncher 4.0 Auto-Join** — Toggle any server between **Private** and **Public** (using `playit.gg`, `Tailscale`, or both) to list it worldwide on the built-in Cloudflare Edge directory (`https://alauncher-public-directory.kuralauncher.workers.dev`). Players click **Join Server** to auto-create an isolated **SKlauncher 4.0** instance, download required client mods + resource packs, and inject the server address — or copy the address / download `.mrpack` for Modrinth App & Prism Launcher.
+- 🛡️ **5-Layer Client-Mod Filter** — Hides pure client-only modpacks in Discover / Content Hub, pre-verifies `.mrpack` and CurseForge mods via Modrinth SHA-1 and CurseForge tags before downloading, strips client shaders/resourcepacks, and inspects Fabric/Forge/NeoForge manifests, dependencies, and client-only mixins so modpack servers start cleanly.
+- 🌐 **Dual Multiplayer Connectivity (`playit.gg` + Optional `Tailscale`)** — Built-in SHA-256 verified **playit.gg** tunnel (default public option that hides your real home IP with zero port forwarding) plus optional per-server **Tailscale** direct P2P for trusted groups (auto-detects & opens installed Tailscale or installs in the background, auto-fills full `.ts.net` MagicDNS domains, and walks players through a guided consent + invite-accept + SKlauncher join flow).
 - 🤝 **Remote Co-Admin (Cloudflare Quick Tunnel)** — Share a secret, temporary `https://*.trycloudflare.com` control link with trusted friends so they can start/stop servers, view the live console, and manage mods from their browser or desktop app—protected by **Safe Co-Admin Mode**, invite-token auth, rate limiting, and host-only route guards.
-- 📦 **Import & Export Existing Servers** — Bring any existing Minecraft server folder (**Copy** or **Link in-place**) or `.zip` archive with automatic loader, version, world, mod, and `server.properties` detection, or export portable Full / Template `.zip` bundles.
-- 🧠 **Smart Crash Analyzer & Automation** — Live WebSocket console, plain-English crash diagnosis with 1-click fixes, crash auto-restart (with loop protection), scheduled world backups with pruning, scheduled restarts with in-game warnings, and 1-click Mod & Engine updates.
-- 🎨 **Zero Terminal Windows & 5 Themes** — Frameless glowing desktop UI, windowless `pythonw.exe` background website launcher, MOTD designer, 64×64 `server-icon.png` uploader, safe config file editor, Worlds & Datapacks manager, Discord webhook alerts, and 5 themes.
+- ⬆️ **1-Click In-App Self-Updater & Run in Background (System Tray)** — Checks GitHub Releases automatically, highlights **`Update vX.Y.Z`** in the TopBar, verifies SHA-256 checksums, swaps `ALauncher.exe` / Linux bundles cleanly while preserving `data/`, and relaunches automatically. Clicking **`X`** hides ALauncher to the System Tray so running Minecraft servers never stop accidentally.
+- 📦 **Import & Export Existing Servers** — Bring any existing Minecraft server folder (**Copy** or **Link in-place**) or `.zip` archive with automatic loader, version, world, mod, and `server.properties` detection, export portable Full / Template `.zip` bundles, or export 1-click **Friend Client Packs (`.mrpack`)**.
+- 🧠 **Smart Crash Analyzer, Built-In Commands & Automation** — Live WebSocket console, built-in 1-click player/world commands (Creative, Heal, TP, Give, Kill, OP, Weather, Keep Inventory), plain-English crash diagnosis with 1-click fixes, crash auto-restart (with loop protection), scheduled world backups with pruning, scheduled restarts with in-game warnings, and 1-click Mod & Engine updates.
+- 🎨 **Control Studio UI, Zero Terminal Windows & 6 Themes** — Frameless Windows 11 & Linux GTK/WebKit2 desktop UI, windowless `pythonw.exe` background website launcher, MOTD designer, 64×64 `server-icon.png` uploader, safe config file editor, Worlds & Datapacks manager, Server Resource Pack auto-prompt (SHA-1), Discord webhook alerts, and 6 themes (default **Emerald Slate** plus Violet Obsidian, Nether Crimson, End Void, Deep Ocean, and Overworld Daylight).
 
 ### One Launcher, Every Server Style
 
@@ -196,9 +198,11 @@ ALauncher keeps your control panel strictly private on `127.0.0.1` and separates
 | **`25565`** (TCP) | Minecraft Java Server | Friends on PC (Java Edition) |
 | **`19132`** (UDP) | Bedrock Crossplay *(optional)* | Friends on Mobile, Xbox, PlayStation, Switch, or Windows Bedrock |
 
-**Fastest way for game traffic (no router settings):** Open the **Play with Friends** tab -> **Game Tunnel (playit.gg)** -> **Install playit.gg Agent** -> **Start Tunnel** -> link your account in browser -> copy your live `.joinmc.link` address and send it to friends.
+**Fastest way for public & friend game traffic (no router settings):** Open **Multiplayer → Game Tunnel (`playit.gg`)** → **Install playit.gg Agent** → **Start Tunnel** → link your account in browser → copy your live address (or toggle the server **Public** in **Public Servers**).
 
-**Want a trusted friend to help manage your server?** Switch to **Share Control (Cloudflare)** inside **Play with Friends**. ALauncher uses free **Cloudflare Quick Tunnels** (`cloudflared`) instead of `playit.gg` for the web panel because `playit.gg`'s free tier focuses on Minecraft TCP/UDP game ports (`25565`/`19132`), whereas Cloudflare provides instant encrypted **HTTPS + WebSocket** URLs with zero account setup. Sharing is **OFF by default**, locked behind a secret invite token (`HttpOnly; Secure; SameSite=Lax` cookie, rate limiting, anti-spoofing proxy checks), and defaults to **Safe Co-Admin Mode** (blocking deletes, world resets, backup restores, settings/secrets, and host shutdown).
+**Optional lower-ping P2P for trusted groups (`Tailscale`):** Open **Multiplayer → Tailscale (Optional)** to enable Tailscale alongside `playit.gg` (or standalone) per server. ALauncher detects and opens an existing Tailscale install (or downloads & installs it in the background), auto-fills your full `.ts.net` MagicDNS domain, and guides trusted players through consent, one-time sign-in, share-link acceptance, and 1-click SKlauncher setup. *Because Tailscale peer connections reveal physical IPs, keep `playit.gg` enabled for untrusted public players and use Tailscale only for trusted friends.*
+
+**Want a trusted friend to help manage your server?** Switch to **Share Control (Cloudflare)** inside **Multiplayer**. ALauncher uses free **Cloudflare Quick Tunnels** (`cloudflared`) instead of `playit.gg` for the web panel because `playit.gg`'s free tier focuses on Minecraft TCP/UDP game ports (`25565`/`19132`), whereas Cloudflare provides instant encrypted **HTTPS + WebSocket** URLs with zero account setup. Sharing is **OFF by default**, locked behind a secret invite token (`HttpOnly; Secure; SameSite=Lax` cookie, rate limiting, anti-spoofing proxy checks), and defaults to **Safe Co-Admin Mode** (blocking deletes, world resets, backup restores, settings/secrets, host self-updates, Tailscale host setup, and host shutdown).
 
 ---
 
@@ -207,9 +211,9 @@ ALauncher keeps your control panel strictly private on `127.0.0.1` and separates
 ALauncher is hardened for safe local self-hosting out of the box—see [SECURITY.md](SECURITY.md) for the full threat model:
 
 - **Loopback Isolation**: Strictly bound to `127.0.0.1` with Host-header (anti-DNS-rebinding), Origin / `Sec-Fetch-Site` (anti-CSRF), and WebSocket origin validation.
-- **Verified Official Downloads**: HTTPS + domain allowlists (SSRF protection) with SHA-256 / SHA-512 / SHA-1 checksum verification on Adoptium Java, Mojang, PaperMC, GeyserMC/Floodgate, `playitd`, and Modrinth downloads.
-- **Safe Archives & Filesystem Boundaries**: Zip-Slip, symlink, and zip-bomb extraction limits + protected OS/home folder guards.
-- **Secret Hygiene**: CurseForge API keys, Discord webhooks, and `playit.toml` stay inside gitignored `data/` and are never echoed back in plaintext over HTTP.
+- **Verified Official Downloads & Self-Updates**: HTTPS + domain allowlists (SSRF protection) with SHA-256 / SHA-512 / SHA-1 checksum verification on Adoptium Java, Mojang, PaperMC, GeyserMC/Floodgate, `playitd`, `cloudflared`, Modrinth downloads, and in-app ALauncher self-updates (`MZ` PE header + SHA-256 checks).
+- **Safe Archives & Filesystem Boundaries**: Zip-Slip / Tar-Slip, symlink, and zip-bomb extraction limits + protected OS/home folder guards.
+- **Secret Hygiene**: CurseForge API keys, Discord webhooks, `playit.toml`, and reusable Tailscale share links stay inside gitignored `data/`, are never logged in activity logs, and are protected from remote co-admin access.
 
 ---
 
@@ -217,11 +221,12 @@ ALauncher is hardened for safe local self-hosting out of the box—see [SECURITY
 
 ```text
 ALauncher/
-├── backend/                  # FastAPI localhost engine, loaders, 5-layer mod filter, playit.gg, automation
-├── desktop/                  # Frameless Windows 11 WebView2 wrapper, icon generator & PyInstaller spec
-├── frontend/                 # React 19 + TypeScript + Tailwind CSS v4 + Framer Motion UI
+├── backend/                  # FastAPI localhost engine, loaders, 5-layer mod filter, playit.gg, Tailscale, SKlauncher bridge & self-updater
+├── desktop/                  # Frameless Windows 11 WebView2 & Linux GTK/WebKit2 wrapper, System Tray, icon generator & PyInstaller spec
+├── directory-worker/         # Free Cloudflare Worker global Public Server Directory (live at kuralauncher.workers.dev)
+├── frontend/                 # React 18 + TypeScript + Tailwind CSS v4 + Framer Motion UI (Control Studio design)
 ├── docs/assets/              # README screenshots, logo & SVG architecture diagram
-├── tests/                    # Automated security & modpack client-mod filter unit tests
+├── tests/                    # Automated security, modpack filter, public directory, Tailscale & self-updater unit tests
 ├── start-alauncher.bat       # Windows 1-click silent launcher (windowless pythonw.exe)
 ├── start-alauncher.sh        # macOS / Linux launcher
 ├── build-linux.sh            # Linux x64 desktop binary builder
@@ -237,4 +242,4 @@ ALauncher/
 - **Security:** See [SECURITY.md](SECURITY.md).
 - **License:** **Copyright © 2026–2027 Kuranayami. All Rights Reserved.** See [LICENSE](LICENSE). Official builds are free to download and run for personal, non-commercial use; copying, modifying, rebranding, redistributing, or republishing ALauncher as your own software without prior written permission is prohibited.
 
-> **Disclaimer:** NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB / Microsoft Corporation. Running a Minecraft server requires agreeing to the [Minecraft EULA](https://aka.ms/MinecraftEULA). All third-party trademarks (Fabric, Forge, NeoForge, PaperMC, GeyserMC, Modrinth, CurseForge, playit.gg, Cloudflare, Discord, Eclipse Adoptium) belong to their respective owners.
+> **Disclaimer:** NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB / Microsoft Corporation. Running a Minecraft server requires agreeing to the [Minecraft EULA](https://aka.ms/MinecraftEULA). All third-party trademarks (Fabric, Forge, NeoForge, PaperMC, GeyserMC, Modrinth, CurseForge, playit.gg, Tailscale, SKlauncher, Cloudflare, Discord, Eclipse Adoptium) belong to their respective owners.
