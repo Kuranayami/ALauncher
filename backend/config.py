@@ -66,7 +66,7 @@ FRONTEND_DIST_DIR = BUNDLE_DIR / "frontend" / "dist"
 CONFIG_FILE = DATA_DIR / "config.json"
 SERVERS_INDEX_FILE = DATA_DIR / "servers.json"
 
-USER_AGENT = "ALauncher/1.1.2 (Minecraft Server Launcher; localhost)"
+USER_AGENT = "ALauncher/1.2.0 (Minecraft Server Launcher; localhost)"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "curseforge_api_key": "",
@@ -81,7 +81,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_jvm_preset": "aikar",
     "auto_accept_eula": True,
     "auto_download_java": True,
-    "theme": "violet",
+    "theme": "emerald",
+    "public_directory_url": "",
 }
 
 _lock = threading.RLock()

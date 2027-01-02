@@ -1,10 +1,11 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 interface ModalShellProps {
   open: boolean;
   onClose: () => void;
   maxWidth?: string;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
   children: ReactNode;
 }
 
@@ -12,42 +13,81 @@ export function ModalShell({
   open,
   onClose,
   maxWidth = 'max-w-xl',
+  ariaLabel,
+  ariaLabelledBy,
   children,
 }: ModalShellProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedOutsideRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const el = dialogRef.current;
+    if (!el) return;
+    if (open) {
+      if (!el.open) {
+        try {
+          el.showModal();
+        } catch {
+          // Fallback if already open in another state
+        }
+      }
+    } else if (el.open) {
+      el.close();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    const handleCancel = (e: Event) => {
+      e.preventDefault();
+      onClose();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    const handleClose = () => {
+      if (open) onClose();
+    };
+    el.addEventListener('cancel', handleCancel);
+    el.addEventListener('close', handleClose);
+    return () => {
+      el.removeEventListener('cancel', handleCancel);
+      el.removeEventListener('close', handleClose);
+    };
+  }, [onClose, open]);
+
+  const isOutsideCard = (clientX: number, clientY: number) => {
+    const el = dialogRef.current;
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    return (
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top ||
+      clientY > rect.bottom
+    );
+  };
 
   return (
-    <AnimatePresence>
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      onPointerDown={(e) => {
+        pressedOutsideRef.current = isOutsideCard(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (pressedOutsideRef.current && isOutsideCard(e.clientX, e.clientY)) {
+          onClose();
+        }
+        pressedOutsideRef.current = false;
+      }}
+      className={`alauncher-dialog w-full ${maxWidth}`}
+    >
       {open && (
-        <motion.div
-          key="modal-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
-        >
-          <motion.div
-            key="modal-card"
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 10 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-            onClick={(e) => e.stopPropagation()}
-            className={`w-full ${maxWidth} max-h-[88vh] flex flex-col overflow-hidden rounded-2xl modal-surface`}
-          >
-            {children}
-          </motion.div>
-        </motion.div>
+        <div className="w-full max-h-[88vh] flex flex-col overflow-hidden rounded-2xl modal-surface text-[var(--text-primary)]">
+          {children}
+        </div>
       )}
-    </AnimatePresence>
+    </dialog>
   );
 }

@@ -262,6 +262,8 @@ def is_remote_request_blocked_route(method: str, path: str, safe_mode: bool) -> 
         "/api/settings/test-discord",
         "/api/playit/reset",
         "/api/playit/login-url",
+        "/api/sklauncher/status",
+        "/api/public-servers/join-sklauncher",
     ):
         return "This action is restricted to the host PC for security."
 

@@ -2,28 +2,40 @@ import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   Archive,
+  Compass,
+  Cpu,
   Download,
+  ExternalLink,
   FolderInput,
-  LayoutGrid,
+  Globe,
+  HardDrive,
+  MemoryStick,
   Play,
   Plus,
+  Scale,
+  Server,
   Square,
   User,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, formatCompactNumber } from '../api';
-import type { BrowseHit, LoaderType, ServerRecord, SystemInfo } from '../types';
-import { EngineEmblem } from './EngineArt';
+import type { ThemeId } from '../themes';
+import type { BrowseHit, LoaderType, PlayitStatus, ServerRecord, SystemInfo } from '../types';
+import { EngineEmblem, HeroVoxelArt } from './EngineArt';
 import { LOADER_META, StatusDot } from './badges';
 
 interface HomeViewProps {
+  theme: ThemeId;
   systemInfo: SystemInfo | null;
   servers: ServerRecord[];
+  playitStatus: PlayitStatus | null;
   onOpenLibrary: () => void;
   onOpenBrowse: (initialType?: 'mod' | 'modpack' | 'plugin') => void;
   onOpenCreate: (presetLoader?: LoaderType, importTab?: boolean) => void;
   onOpenImportServer: () => void;
   onOpenJava: () => void;
+  onOpenPlayit: () => void;
+  onOpenLegal: () => void;
   onQuickDownloadJava: (major: number) => void;
   onSelectServer: (id: string) => void;
   onStartServer: (id: string) => void;
@@ -32,22 +44,26 @@ interface HomeViewProps {
 }
 
 const ENGINE_LIST: Array<{ loader: LoaderType; tag: string }> = [
-  { loader: 'vanilla', tag: 'OFFICIAL' },
-  { loader: 'fabric', tag: 'FAST MODS' },
-  { loader: 'forge', tag: 'MODPACKS' },
-  { loader: 'neoforge', tag: 'MODERN' },
-  { loader: 'paper', tag: 'PLUGINS' },
-  { loader: 'crossplay', tag: 'JAVA + BEDROCK' },
+  { loader: 'vanilla', tag: 'Official' },
+  { loader: 'fabric', tag: 'Fast Mods' },
+  { loader: 'forge', tag: 'Modpacks' },
+  { loader: 'neoforge', tag: 'Modern' },
+  { loader: 'paper', tag: 'Plugins' },
+  { loader: 'crossplay', tag: 'Java + Bedrock' },
 ];
 
 export function HomeView({
+  theme,
   systemInfo,
   servers,
+  playitStatus,
   onOpenLibrary,
   onOpenBrowse,
   onOpenCreate,
   onOpenImportServer,
   onOpenJava,
+  onOpenPlayit,
+  onOpenLegal,
   onQuickDownloadJava,
   onSelectServer,
   onStartServer,
@@ -62,9 +78,8 @@ export function HomeView({
       .browseModrinth({ type: 'modpack', sort: 'downloads', server_only: true, limit: 6 })
       .then((res) => {
         if (!active) return;
-        // Prefer modpacks that have real gallery banners for the 3-card showcase!
         const withBanner = res.hits.filter((h) => Boolean(h.banner_url));
-        const picked = [...withBanner, ...res.hits.filter((h) => !h.banner_url)].slice(0, 3);
+        const picked = [...withBanner, ...res.hits.filter((h) => !h.banner_url)].slice(0, 4);
         setFeatured(picked);
       })
       .catch(() => {});
@@ -77,283 +92,240 @@ export function HomeView({
     (s) => s.runtime.status === 'running' || s.runtime.status === 'starting'
   ).length;
   const host = systemInfo?.host;
-  const diskUsedPct =
-    host && host.disk_total_gb > 0
-      ? Math.round(((host.disk_total_gb - host.disk_free_gb) / host.disk_total_gb) * 100)
-      : 0;
-
-  const resourceBars = [
-    { label: 'CPU', pct: host ? Math.round(host.cpu_percent) : 0, text: host ? `${Math.round(host.cpu_percent)}%` : '—' },
-    { label: 'RAM', pct: host ? Math.round(host.ram_percent) : 0, text: host ? `${host.ram_used_gb}G` : '—' },
-    { label: 'Disk', pct: diskUsedPct, text: host ? `${diskUsedPct}%` : '—' },
-    {
-      label: 'Active',
-      pct: servers.length > 0 ? Math.max(12, Math.round((runningCount / servers.length) * 100)) : 0,
-      text: `${runningCount}/${servers.length}`,
-    },
-    {
-      label: 'Java',
-      pct: systemInfo && systemInfo.java_count > 0 ? Math.min(100, systemInfo.java_count * 35) : 0,
-      text: systemInfo ? `${systemInfo.java_count}` : '0',
-    },
-  ];
+  const playitOnline = Boolean(playitStatus?.running && playitStatus?.phase === 'running');
+  const ramPct = host ? Math.min(100, Math.round(host.ram_percent)) : 0;
+  const cpuPct = host ? Math.min(100, Math.round(host.cpu_percent)) : 0;
 
   return (
     <div className="space-y-6">
-      {/* Greeting Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-[26px] font-bold text-[var(--text-primary)] tracking-tight">
-            Welcome back to ALauncher
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
-            Launch, mod, and manage your local Minecraft servers
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onOpenLibrary}
-          className="btn-secondary inline-flex items-center gap-3 px-4 py-2.5 rounded-xl text-left cursor-pointer"
-        >
-          <Archive className="w-4 h-4 accent-text shrink-0" />
-          <div className="leading-tight">
-            <div className="text-xs font-bold text-[var(--text-primary)]">Browse Library</div>
-            <div className="text-[11px] text-[var(--text-muted)]">
-              Explore your {servers.length} server{servers.length === 1 ? '' : 's'}
-            </div>
+      {/* Studio Command Hero */}
+      <section className="studio-hero rounded-2xl p-5 sm:p-6 flex items-center justify-between gap-6 overflow-hidden">
+        <div className="space-y-3.5 max-w-2xl">
+          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-semibold accent-pill">
+            <Server className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Local-First Server Control Studio</span>
           </div>
-        </button>
-      </div>
 
-      {/* Quick Launch Strip */}
-      <div className="px-4 py-2.5 rounded-xl surface flex flex-wrap items-center gap-3">
-        <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)] pr-2 border-r border-[var(--border-subtle)]">
-          <LayoutGrid className="w-4 h-4 text-[var(--text-muted)]" />
-          Quick Launch
-        </span>
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)] tracking-tight">
+              Host &amp; manage your Minecraft servers
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+              Create Vanilla, Fabric, Forge, NeoForge, Paper, or Bedrock Crossplay servers with automatic client-mod filtering, portable Java, and built-in playit.gg tunneling.
+            </p>
+          </div>
 
-        {servers.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {servers.slice(0, 8).map((srv) => {
-              const live = srv.runtime.status === 'running' || srv.runtime.status === 'starting';
-              return (
-                <motion.button
-                  key={srv.id}
-                  type="button"
-                  whileHover={{ scale: 1.07 }}
-                  whileTap={{ scale: 0.94 }}
-                  onClick={() => onSelectServer(srv.id)}
-                  title={`${srv.name} (${srv.loader} ${srv.mc_version})`}
-                  className={`relative rounded-xl p-0.5 transition cursor-pointer ${
-                    live ? 'ring-2 ring-[#22c55e]' : 'hover:ring-2 hover:ring-[var(--accent)]'
-                  }`}
-                >
-                  <EngineEmblem loader={srv.loader} size="sm" />
-                </motion.button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => onOpenCreate()}
-              title="New Server"
-              className="w-9 h-9 rounded-xl border border-dashed border-[var(--border-strong)] hover:border-[var(--accent)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
+              className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+              <span>Create Server</span>
             </button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            {ENGINE_LIST.map((e) => (
-              <motion.button
-                key={e.loader}
-                type="button"
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => onOpenCreate(e.loader)}
-                title={`Create ${LOADER_META[e.loader].label} Server`}
-                className="inline-flex items-center gap-2 pr-2.5 pl-1 py-1 rounded-xl bg-[var(--bg-chip)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)] transition cursor-pointer"
-              >
-                <EngineEmblem loader={e.loader} size="sm" />
-                <span className="text-xs font-semibold text-[var(--text-primary)]">
-                  {LOADER_META[e.loader].label}
-                </span>
-              </motion.button>
-            ))}
             <button
               type="button"
               onClick={onOpenImportServer}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl accent-pill text-xs font-semibold cursor-pointer"
+              className="btn-secondary inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
             >
-              <FolderInput className="w-3.5 h-3.5" />
-              <span>Import</span>
+              <FolderInput className="w-4 h-4 accent-text" aria-hidden="true" />
+              <span>Import Existing</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenBrowse('modpack')}
+              className="btn-secondary inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              <Compass className="w-4 h-4 accent-text" aria-hidden="true" />
+              <span>Discover Modpacks</span>
             </button>
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* Missing Java Notice (Compact) */}
+        <HeroVoxelArt theme={theme} />
+      </section>
+
+      {/* Missing Java Notice */}
       {systemInfo && systemInfo.java_count === 0 && (
-        <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="alert"
+          className="px-4 py-3 rounded-xl bg-amber-500/12 border border-amber-500/35 flex flex-wrap items-center justify-between gap-3"
+        >
           <div className="flex items-center gap-2.5 text-xs text-[var(--text-primary)]">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
             <span>
-              <strong>Java not detected.</strong> Install portable Eclipse Temurin Java 21 in one click to launch servers.
+              <strong>Java runtime not detected.</strong> Install portable Eclipse Temurin Java 21 in one click to start servers.
             </span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => onQuickDownloadJava(21)}
-              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
-              Install Java 21
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Install Java 21</span>
             </button>
             <button
               type="button"
               onClick={onOpenJava}
               className="btn-secondary px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
             >
-              All versions
+              All Java Versions
             </button>
           </div>
         </div>
       )}
 
-      {/* Explore Content Hub (3 Real Gallery Banner Cards — Matches Image 2!) */}
-      <div>
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
-            Explore Content Hub
-          </h2>
-          <button
-            type="button"
-            onClick={() => onOpenBrowse('modpack')}
-            className="text-xs font-semibold accent-text hover:underline cursor-pointer"
-          >
-            View all modpacks →
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {featured.length === 0
-            ? [0, 1, 2].map((n) => (
-                <div
-                  key={n}
-                  className="h-[224px] rounded-xl surface animate-pulse"
-                />
-              ))
-            : featured.map((hit, idx) => (
-                <motion.div
-                  key={hit.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: idx * 0.05 }}
-                  onClick={() => onInstallFeaturedPack(hit)}
-                  className="surface-interactive rounded-xl overflow-hidden flex flex-col cursor-pointer group"
-                >
-                  {/* 16:9 Gallery Banner */}
-                  <div className="relative h-[112px] w-full overflow-hidden dot-matrix-bg">
-                    {hit.banner_url && (
-                      <img
-                        src={hit.banner_url}
-                        alt={hit.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
-
-                    {/* Top-right Modrinth badge */}
-                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/70 backdrop-blur border border-white/15 flex items-center justify-center text-[10px] font-bold text-[#1bd96a]">
-                      M
-                    </span>
-
-                    {/* Bottom-left overlapping icon */}
-                    {hit.icon_url && (
-                      <img
-                        src={hit.icon_url}
-                        alt=""
-                        className="absolute bottom-2.5 left-3 w-11 h-11 rounded-lg object-cover border border-white/20 shadow-lg bg-black/60"
-                      />
-                    )}
-                  </div>
-
-                  {/* Body */}
-                  <div className="p-3.5 flex-1 flex flex-col justify-between">
-                    <div>
-                      <h3 className="text-[13px] font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-light)] transition-colors truncate">
-                        {hit.title}
-                      </h3>
-                      <p className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2 leading-relaxed">
-                        {hit.description}
-                      </p>
-                    </div>
-                    <div className="mt-3 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <User className="w-3 h-3" />
-                        {hit.author}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono">
-                        <Download className="w-3 h-3" />
-                        {formatCompactNumber(hit.downloads)}
-                      </span>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
-        </div>
-      </div>
-
-      {/* Bottom 2-Column Split: Servers List + Resources Bar Chart (Matches Image 2!) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left: Servers / Engine Quick-Create List */}
-        <div className="lg:col-span-5 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
-              {servers.length > 0 ? 'Your Servers' : 'Server Engines'}
-            </h2>
+      {/* 4-Column Horizontal Studio KPI Strip */}
+      <section aria-label="Live host metrics" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="surface rounded-xl p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <span className="font-semibold">Servers</span>
+            <Archive className="w-4 h-4 accent-text" aria-hidden="true" />
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="font-display text-2xl font-bold font-mono text-[var(--text-primary)]">
+              {runningCount} / {servers.length}
+            </span>
             <button
               type="button"
-              onClick={() => onOpenCreate()}
+              onClick={onOpenLibrary}
               className="text-xs font-semibold accent-text hover:underline cursor-pointer"
             >
-              + New server
+              Manage
             </button>
           </div>
+          <div className="text-[11px] text-[var(--text-muted)]">
+            {runningCount > 0 ? `${runningCount} server${runningCount === 1 ? '' : 's'} currently online` : 'All servers stopped'}
+          </div>
+        </div>
 
-          <div className="space-y-2">
-            {servers.length > 0
-              ? servers.slice(0, 5).map((srv, idx) => {
+        <div className="surface rounded-xl p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <span className="font-semibold">Host Memory</span>
+            <MemoryStick className="w-4 h-4 accent-text" aria-hidden="true" />
+          </div>
+          <div className="font-display text-2xl font-bold font-mono text-[var(--text-primary)]">
+            {host ? `${host.ram_used_gb} / ${host.ram_total_gb} GB` : '—'}
+          </div>
+          <div className="space-y-1">
+            <div className="h-1.5 rounded-full bg-[var(--bg-chip)] overflow-hidden">
+              <div
+                className="h-full rounded-full accent-bar transition-[width] duration-300"
+                style={{ width: `${ramPct}%` }}
+              />
+            </div>
+            <div className="text-[11px] font-mono text-[var(--text-muted)]">{ramPct}% allocated</div>
+          </div>
+        </div>
+
+        <div className="surface rounded-xl p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <span className="font-semibold">CPU &amp; Storage</span>
+            <Cpu className="w-4 h-4 accent-text" aria-hidden="true" />
+          </div>
+          <div className="flex items-baseline gap-3">
+            <span className="font-display text-2xl font-bold font-mono text-[var(--text-primary)]">
+              {host ? `${cpuPct}%` : '—'}
+            </span>
+            <span className="text-xs font-mono text-[var(--text-muted)] inline-flex items-center gap-1">
+              <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
+              {host ? `${host.disk_free_gb} GB free` : '—'}
+            </span>
+          </div>
+          <div className="text-[11px] text-[var(--text-muted)]">
+            {host ? `${host.cpu_cores} logical threads available` : 'Checking host...'}
+          </div>
+        </div>
+
+        <div className="surface rounded-xl p-4 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
+            <span className="font-semibold">Multiplayer Tunnel</span>
+            <Globe className="w-4 h-4 accent-text" aria-hidden="true" />
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span
+              className={`font-display text-lg font-bold ${
+                playitOnline ? 'text-emerald-400' : 'text-[var(--text-primary)]'
+              }`}
+            >
+              {playitOnline ? 'playit.gg Live' : 'Offline'}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenPlayit}
+              className="text-xs font-semibold accent-text hover:underline cursor-pointer"
+            >
+              Configure
+            </button>
+          </div>
+          <div className="text-[11px] font-medium text-[var(--text-muted)] truncate font-mono">
+            {playitOnline && playitStatus?.tunnels?.[0]?.display_address
+              ? playitStatus.tunnels[0].display_address
+              : systemInfo?.java_count === 0
+              ? 'Java setup required'
+              : `${systemInfo?.java_count ?? 0} Java runtime${systemInfo?.java_count === 1 ? '' : 's'} ready`}
+          </div>
+        </div>
+      </section>
+
+      {/* Main 2-Column Studio Workspace */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Left: Your Servers + Quick Engine Provisioning */}
+        <section className="xl:col-span-7 space-y-5">
+          {servers.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
+                  Your Servers
+                </h2>
+                <button
+                  type="button"
+                  onClick={onOpenLibrary}
+                  className="text-xs font-semibold accent-text hover:underline cursor-pointer"
+                >
+                  Open full library →
+                </button>
+              </div>
+
+              <div className="space-y-2.5">
+                {servers.slice(0, 5).map((srv) => {
                   const isLive =
                     srv.runtime.status === 'running' || srv.runtime.status === 'starting';
                   return (
                     <div
                       key={srv.id}
                       onClick={() => onSelectServer(srv.id)}
-                      className="surface-interactive rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"
+                      className="surface-interactive rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 cursor-pointer"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <EngineEmblem loader={srv.loader} size="sm" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="text-[13px] font-bold text-[var(--text-primary)] truncate">
+                            <span className="text-sm font-bold text-[var(--text-primary)] truncate">
                               {srv.name}
                             </span>
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider accent-pill">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider accent-pill">
                               {srv.loader}
                             </span>
                           </div>
-                          <div className="mt-0.5 flex items-center gap-2 text-[11px] font-mono text-[var(--text-muted)]">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs font-mono text-[var(--text-muted)]">
                             <StatusDot
                               status={srv.runtime.status}
                               installStatus={srv.install_status}
                             />
-                            <span>{srv.mc_version}</span>
+                            <span>MC {srv.mc_version}</span>
                             <span>·</span>
                             <span>:{srv.port}</span>
                             <span>·</span>
-                            <span>{srv.mod_count} mods</span>
+                            <span>
+                              {srv.mod_count}{' '}
+                              {srv.loader === 'paper' || srv.loader === 'crossplay'
+                                ? 'plugins'
+                                : 'mods'}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -366,10 +338,11 @@ export function HomeView({
                               e.stopPropagation();
                               onStopServer(srv.id);
                             }}
-                            title="Stop server"
-                            className="btn-danger p-1.5 rounded-lg cursor-pointer"
+                            aria-label={`Stop ${srv.name}`}
+                            className="btn-danger inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
                           >
-                            <Square className="w-3 h-3 fill-current" />
+                            <Square className="w-3 h-3 fill-current" aria-hidden="true" />
+                            <span>Stop</span>
                           </button>
                         ) : (
                           <button
@@ -378,128 +351,160 @@ export function HomeView({
                               e.stopPropagation();
                               onStartServer(srv.id);
                             }}
-                            title="Start server"
-                            className="btn-primary p-1.5 rounded-lg cursor-pointer"
+                            aria-label={`Start ${srv.name}`}
+                            className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
                           >
-                            <Play className="w-3 h-3 fill-current" />
+                            <Play className="w-3 h-3 fill-current" aria-hidden="true" />
+                            <span>Start</span>
                           </button>
                         )}
-                        <span className="text-[11px] font-mono text-[var(--text-muted)] w-5 text-right">
-                          #{idx + 1}
-                        </span>
                       </div>
-                    </div>
-                  );
-                })
-              : ENGINE_LIST.map((item, idx) => {
-                  const meta = LOADER_META[item.loader];
-                  return (
-                    <div
-                      key={item.loader}
-                      onClick={() => onOpenCreate(item.loader)}
-                      className="surface-interactive rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <EngineEmblem loader={item.loader} size="sm" />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[13px] font-bold text-[var(--text-primary)]">
-                              {meta.label}
-                            </span>
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider accent-pill">
-                              {item.tag}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                            {meta.tagline}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-[11px] font-mono text-[var(--text-muted)] group-hover:text-[var(--accent)] transition">
-                        #{idx + 1}
-                      </span>
                     </div>
                   );
                 })}
-          </div>
-        </div>
+              </div>
+            </div>
+          )}
 
-        {/* Right: Host & Server Resources Card (Matches Image 2's Vertical Bar Chart!) */}
-        <div className="lg:col-span-7 flex flex-col">
-          <div className="flex items-center justify-between mb-2.5">
-            <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
-              System Resources
+          {/* Quick-Create Server Engines Grid */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
+                Quick-Create by Server Engine
+              </h2>
+              <button
+                type="button"
+                onClick={() => onOpenCreate(undefined, true)}
+                className="text-xs font-semibold accent-text hover:underline cursor-pointer"
+              >
+                Import .mrpack / ZIP →
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {ENGINE_LIST.map((item) => {
+                const meta = LOADER_META[item.loader];
+                return (
+                  <button
+                    key={item.loader}
+                    type="button"
+                    onClick={() => onOpenCreate(item.loader)}
+                    className="surface-interactive rounded-xl p-3.5 text-left flex items-start gap-3 cursor-pointer group"
+                  >
+                    <EngineEmblem loader={item.loader} size="sm" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-light)] transition-colors">
+                          {meta.label}
+                        </span>
+                        <span className="text-[10.5px] font-semibold accent-text">{item.tag}</span>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] line-clamp-2 leading-snug mt-0.5">
+                        {meta.tagline}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Right: Featured Server-Safe Modpacks */}
+        <section className="xl:col-span-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
+              Featured Server-Safe Modpacks
             </h2>
-            <span className="text-xs font-mono text-[var(--text-muted)]">Live telemetry</span>
+            <button
+              type="button"
+              onClick={() => onOpenBrowse('modpack')}
+              className="text-xs font-semibold accent-text hover:underline cursor-pointer"
+            >
+              Browse all →
+            </button>
           </div>
 
-          <div className="surface rounded-xl p-5 flex-1 flex flex-col justify-between">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="font-display text-3xl font-bold text-[var(--text-primary)] font-mono">
-                  {host ? `${host.ram_used_gb} / ${host.ram_total_gb} GB` : '—'}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-0.5">
-                  Host Memory · {host ? `${host.cpu_cores} logical threads` : 'Checking...'}
-                </div>
-              </div>
-              <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono accent-pill">
-                {runningCount} active
-              </span>
-            </div>
+          <div className="space-y-2.5">
+            {featured.length === 0
+              ? [0, 1, 2, 3].map((n) => (
+                  <div key={n} className="h-[88px] rounded-xl surface animate-pulse" />
+                ))
+              : featured.map((hit, idx) => (
+                  <motion.div
+                    key={hit.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.04 }}
+                    onClick={() => onInstallFeaturedPack(hit)}
+                    className="surface-interactive rounded-xl p-3 flex items-center gap-3.5 cursor-pointer group"
+                  >
+                    <div className="relative w-14 h-14 rounded-xl overflow-hidden studio-mesh-bg border border-[var(--border-subtle)] shrink-0 flex items-center justify-center">
+                      {hit.icon_url ? (
+                        <img
+                          src={hit.icon_url}
+                          alt=""
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Compass className="w-5 h-5 text-[var(--text-muted)]" aria-hidden="true" />
+                      )}
+                    </div>
 
-            {/* Tall Rounded Vertical Bar Chart */}
-            <div className="mt-6 grid grid-cols-5 gap-4 items-end h-[132px] px-2">
-              {resourceBars.map((bar, idx) => (
-                <div key={bar.label} className="flex flex-col items-center h-full justify-end gap-2">
-                  <span className="text-[10px] font-mono accent-text font-semibold">
-                    {bar.text}
-                  </span>
-                  <div className="w-full max-w-[44px] h-[88px] rounded-lg bg-[var(--bg-chip)] flex items-end overflow-hidden p-0.5">
-                    <motion.div
-                      initial={{ height: 0 }}
-                      animate={{ height: `${Math.max(8, Math.min(100, bar.pct))}%` }}
-                      transition={{ delay: idx * 0.06, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                      className="w-full rounded-md"
-                      style={{
-                        background:
-                          idx === 1
-                            ? 'linear-gradient(180deg, var(--accent) 0%, var(--accent-strong) 100%)'
-                            : 'rgba(var(--accent-rgb), 0.45)',
-                      }}
-                    />
-                  </div>
-                  <span className="text-[11px] text-[var(--text-muted)] font-medium">
-                    {bar.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Bottom 3-Metric Strip */}
-            <div className="mt-5 pt-4 border-t border-[var(--border-subtle)] grid grid-cols-3 gap-4">
-              <div>
-                <div className="text-sm font-bold font-mono text-[var(--text-primary)]">
-                  {host ? `${host.disk_free_gb} GB` : '—'}
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)]">Disk Free</div>
-              </div>
-              <div>
-                <div className="text-sm font-bold font-mono text-[var(--text-primary)]">
-                  {systemInfo ? systemInfo.java_count : '—'} Ready
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)]">Java Runtimes</div>
-              </div>
-              <div>
-                <div className="text-sm font-bold font-mono text-[var(--text-primary)]">
-                  {servers.reduce((a, s) => a + s.mod_count, 0)} Mods
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)]">Across Servers</div>
-              </div>
-            </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-light)] transition-colors truncate">
+                          {hit.title}
+                        </h3>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+                          <Download className="w-3 h-3" aria-hidden="true" />
+                          {formatCompactNumber(hit.downloads)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--text-secondary)] line-clamp-2 mt-0.5 leading-snug">
+                        {hit.description}
+                      </p>
+                      <div className="mt-1 flex items-center gap-2 text-[10.5px] text-[var(--text-muted)]">
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <User className="w-3 h-3" aria-hidden="true" />
+                          {hit.author}
+                        </span>
+                        <span>·</span>
+                        <span className="text-emerald-400 font-medium">Modrinth</span>
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
           </div>
-        </div>
+        </section>
       </div>
+
+      {/* Clean Studio Footer with Official Website & Non-Affiliation Disclaimer */}
+      <footer className="pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[var(--text-muted)]">
+        <p>
+          &copy; Kuranayami &middot; All rights reserved. Not an official Minecraft product &mdash; not approved by or associated with Mojang or Microsoft.
+        </p>
+        <div className="flex items-center gap-3 shrink-0">
+          <a
+            href="https://kuralauncher.ai.studio/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-semibold accent-text hover:underline"
+          >
+            <span>kuralauncher.ai.studio</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            onClick={onOpenLegal}
+            className="inline-flex items-center gap-1 font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline cursor-pointer"
+          >
+            <Scale className="w-3 h-3" aria-hidden="true" />
+            <span>Privacy &amp; Legal</span>
+          </button>
+        </div>
+      </footer>
     </div>
   );
 }

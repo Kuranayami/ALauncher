@@ -47,6 +47,9 @@ export interface ServerRecord {
   backup_count: number;
   linked?: boolean;
   has_icon?: boolean;
+  visibility?: 'private' | 'public';
+  public_address?: string;
+  public_description?: string;
   bedrock_port?: number;
   crossplay_enabled?: boolean;
   crossplay?: CrossplayState;
@@ -341,6 +344,7 @@ export interface GlobalSettings {
   auto_accept_eula: boolean;
   auto_download_java: boolean;
   theme?: 'violet' | 'emerald' | 'nether' | 'end' | 'ocean' | 'daylight';
+  public_directory_url?: string;
 }
 
 export interface LoaderVersionItem {
@@ -464,6 +468,74 @@ export interface ResourcePackInspectResult {
   has_pack_mcmeta: boolean;
   pack_format: number | null;
   description: string;
+}
+
+export interface SklauncherStatus {
+  installed: boolean;
+  data_dir: string | null;
+  executable: string | null;
+  instances_count: number;
+  running: boolean;
+  platform: string;
+}
+
+export interface PublicServerMod {
+  name: string;
+  filename: string;
+  project_id?: string;
+  version_id?: string;
+  version_number?: string;
+  download_url: string;
+  sha1?: string;
+  sha512?: string;
+  size_bytes?: number;
+  project_url?: string;
+}
+
+export interface PublicServerListing {
+  id: string;
+  local_server_id?: string;
+  is_local?: boolean;
+  name: string;
+  motd: string;
+  address: string;
+  bedrock_address?: string;
+  loader: LoaderType | string;
+  mc_version: string;
+  loader_version?: string;
+  crossplay?: boolean;
+  online: boolean;
+  online_players: number;
+  max_players: number;
+  client_mods: PublicServerMod[];
+  mod_count: number;
+  resource_pack: {
+    url: string;
+    sha1?: string;
+    required?: boolean;
+  } | null;
+  updated_at: string;
+}
+
+export interface PublicServersResponse {
+  servers: PublicServerListing[];
+  registry_url: string;
+  registry_configured: boolean;
+  remote_error: string | null;
+  sklauncher: SklauncherStatus;
+}
+
+export interface ServerVisibilityResponse {
+  visibility: 'private' | 'public';
+  needs_playit: boolean;
+  playit_installed?: boolean;
+  playit_running?: boolean;
+  playit_phase?: string;
+  message?: string;
+  published_remote?: boolean;
+  remote_error?: string | null;
+  listing?: PublicServerListing;
+  server?: ServerRecord;
 }
 
 export interface RemoteShareSession {

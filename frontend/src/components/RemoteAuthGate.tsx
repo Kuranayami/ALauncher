@@ -42,7 +42,7 @@ export function RemoteAuthGate({
   };
 
   return (
-    <div className="h-screen w-screen launcher-frame flex items-center justify-center p-5 text-[var(--text-primary)]">
+    <div className="h-screen-safe w-screen launcher-frame flex items-center justify-center p-5 text-[var(--text-primary)]">
       <motion.form
         initial={{ opacity: 0, y: 12, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}

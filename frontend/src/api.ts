@@ -19,6 +19,8 @@ import type {
   PlayersState,
   PlayitStatus,
   PropertiesPayload,
+  PublicServerListing,
+  PublicServersResponse,
   RemoteShareSession,
   RemoteShareStatus,
   ResourcePackConfig,
@@ -29,6 +31,8 @@ import type {
   ServerInspectResult,
   ServerRecord,
   ServerRuntimeStatus,
+  ServerVisibilityResponse,
+  SklauncherStatus,
   SystemInfo,
   WorldsAndDatapacksState,
 } from './types';
@@ -580,6 +584,69 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+
+  // Public / Private Server Dashboard & SKlauncher 4.0 Integration
+  getSklauncherStatus: () => request<SklauncherStatus>('/api/sklauncher/status'),
+  listPublicServers: () => request<PublicServersResponse>('/api/public-servers'),
+  setServerVisibility: (
+    id: string,
+    payload: {
+      visibility: 'private' | 'public';
+      description?: string;
+      custom_address?: string;
+    }
+  ) =>
+    request<ServerVisibilityResponse>(`/api/servers/${id}/visibility`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  joinPublicServerSklauncher: (listing: PublicServerListing, launchAfter = true) =>
+    request<{ task_id: string }>('/api/public-servers/join-sklauncher', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: listing.id,
+        name: listing.name,
+        address: listing.address,
+        mc_version: listing.mc_version,
+        loader: listing.loader,
+        loader_version: listing.loader_version || '',
+        client_mods: listing.client_mods || [],
+        resource_pack: listing.resource_pack || null,
+        launch_after: launchAfter,
+      }),
+    }),
+  downloadPublicServerMrpack: async (listing: PublicServerListing) => {
+    const res = await fetch('/api/public-servers/download-mrpack', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: listing.id,
+        name: listing.name,
+        address: listing.address,
+        mc_version: listing.mc_version,
+        loader: listing.loader,
+        loader_version: listing.loader_version || '',
+        client_mods: listing.client_mods || [],
+        resource_pack: listing.resource_pack || null,
+        launch_after: false,
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeName =
+      listing.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'server';
+    a.download = `${safeName}-client.mrpack`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 };
 
 export function consoleWsUrl(serverId: string): string {

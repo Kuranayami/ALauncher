@@ -1,26 +1,23 @@
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AlertCircle, CheckCircle2, Power, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { ConfirmModal } from './components/ConfirmModal';
-import {
-  ContentHubFiltersPanel,
-  type ContentHubFilterState,
-  ContentHubView,
-} from './components/ContentHubView';
+import { type ContentHubFilterState, ContentHubView } from './components/ContentHubView';
 import { CreateServerModal } from './components/CreateServerModal';
 import { ExportServerModal } from './components/ExportServerModal';
 import { HomeView } from './components/HomeView';
-import { type ActivePage, IconRail } from './components/IconRail';
 import { ImportServerModal } from './components/ImportServerModal';
 import { JavaManagerView } from './components/JavaManagerView';
 import { JobToastBar } from './components/JobToastBar';
+import { LegalView } from './components/LegalView';
 import { LibraryView } from './components/LibraryView';
 import { PlayitView } from './components/PlayitView';
+import { PublicServersView } from './components/PublicServersView';
 import { RemoteAuthGate } from './components/RemoteAuthGate';
-import { RightPanel } from './components/RightPanel';
 import { ServerDetailView } from './components/ServerDetailView';
 import { SettingsView } from './components/SettingsView';
+import { type ActivePage, SidebarNav } from './components/SidebarNav';
 import { TopBar } from './components/TopBar';
 import { WindowResizeHandles } from './components/WindowResizeHandles';
 import { applyThemeToDom, getStoredTheme, normalizeThemeId, THEME_MAP, type ThemeId } from './themes';
@@ -53,10 +50,29 @@ const DEFAULT_HUB_FILTERS: ContentHubFilterState = {
   serverOnly: true,
 };
 
+const PAGE_LABELS: Record<ActivePage, string> = {
+  home: 'Dashboard',
+  library: 'Servers',
+  public: 'Public Servers',
+  browse: 'Discover Content',
+  playit: 'Multiplayer & Remote',
+  server: 'Server Console',
+  java: 'Java Runtimes',
+  settings: 'Settings',
+  legal: 'Legal, Privacy & About',
+};
+
 export default function App() {
   const [activePage, setActivePage] = useState<ActivePage>('home');
   const [selectedServerId, setSelectedServerId] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeId>(() => getStoredTheme());
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('alauncher_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [isDesktopApp, setIsDesktopApp] = useState<boolean>(
     () =>
       typeof window !== 'undefined' &&
@@ -111,6 +127,29 @@ export default function App() {
   const [exportServerTarget, setExportServerTarget] = useState<ServerRecord | null>(null);
   const [confirmShutdownOpen, setConfirmShutdownOpen] = useState(false);
   const [isShutDown, setIsShutDown] = useState(false);
+
+  const selectedServer = servers.find((s) => s.id === selectedServerId) || null;
+  const pageLabel =
+    activePage === 'server' && selectedServer
+      ? selectedServer.name
+      : PAGE_LABELS[activePage];
+
+  // Dynamic SPA document title (WCAG 2.4.2)
+  useEffect(() => {
+    document.title = `${pageLabel} | ALauncher`;
+  }, [pageLabel]);
+
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('alauncher_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const notify = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     const id = Date.now() + Math.random();
@@ -332,13 +371,10 @@ export default function App() {
   ).length;
 
   const handleCloseDesktopWindow = useCallback(() => {
-    // In remote mode, closing the window never tries to shut down the friend's host backend.
     if (isRemoteSession) {
       window.pywebview?.api?.close_window?.().catch(() => {});
       return;
     }
-    // If attached to an already-running website, just close the desktop window and keep servers running.
-    // If desktop owns the backend and servers are live, confirm before stopping them.
     if (!desktopSharedWithWeb && runningCount > 0) {
       setConfirmShutdownOpen(true);
       return;
@@ -356,368 +392,382 @@ export default function App() {
         ? new URLSearchParams(window.location.search).get('remote_error')
         : null;
     return (
-      <RemoteAuthGate
-        publicHost={remoteSession?.public_host ?? null}
-        initialError={initialErr}
-        isDesktopApp={isDesktopApp}
-        onAuthenticated={() => {
-          window.history.replaceState({}, '', '/');
-          setRemoteSession((prev) =>
-            prev
-              ? { ...prev, authenticated: true }
-              : { is_remote: true, authenticated: true, safe_mode: true, public_host: null }
-          );
-        }}
-        onReturnLocal={handleReturnLocal}
-      />
+      <MotionConfig reducedMotion="user">
+        <RemoteAuthGate
+          publicHost={remoteSession?.public_host ?? null}
+          initialError={initialErr}
+          isDesktopApp={isDesktopApp}
+          onAuthenticated={() => {
+            window.history.replaceState({}, '', '/');
+            setRemoteSession((prev) =>
+              prev
+                ? { ...prev, authenticated: true }
+                : { is_remote: true, authenticated: true, safe_mode: true, public_host: null }
+            );
+          }}
+          onReturnLocal={handleReturnLocal}
+        />
+      </MotionConfig>
     );
   }
 
-  const selectedServer = servers.find((s) => s.id === selectedServerId) || null;
   const viewKey = activePage === 'server' && selectedServer ? `server-${selectedServer.id}` : activePage;
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col launcher-frame text-[var(--text-primary)] theme-adapt-surface">
-      {/* Frameless Desktop Resize Edges (inactive when maximized or in browser) */}
-      <WindowResizeHandles enabled={isDesktopApp && !isMaximized} />
+    <MotionConfig reducedMotion="user">
+      <div className="h-screen-safe w-screen overflow-hidden flex flex-col launcher-frame text-[var(--text-primary)] theme-adapt-surface">
+        {/* Skip link for keyboard & screen-reader users (WCAG 2.4.1) */}
+        <a href="#main-content" className="skip-link visually-hidden">
+          Skip to main content
+        </a>
 
-      {/* Integrated Glowing Title Bar (replaces Windows native chrome in Desktop App) */}
-      <TopBar
-        theme={theme}
-        javaCount={systemInfo?.java_count ?? 0}
-        runningCount={runningCount}
-        isDesktopApp={isDesktopApp}
-        isMaximized={isMaximized}
-        isRemoteSession={isRemoteSession}
-        remoteHost={remoteSession?.public_host}
-        onReturnLocal={handleReturnLocal}
-        onLogoutRemote={handleLogoutRemote}
-        onChangeTheme={handleChangeTheme}
-        onOpenImport={() => setImportServerOpen(true)}
-        onOpenJava={() => setActivePage('java')}
-        onOpenWebBrowser={handleOpenWebBrowser}
-        onRequestShutdown={() => setConfirmShutdownOpen(true)}
-        onMinimize={handleMinimizeWindow}
-        onToggleMaximize={handleToggleMaximize}
-        onCloseWindow={handleCloseDesktopWindow}
-        onStartDrag={handleStartDrag}
-      />
+        {/* Frameless Desktop Resize Edges */}
+        <WindowResizeHandles enabled={isDesktopApp && !isMaximized} />
 
-      {/* 3-Pane Desktop Shell: IconRail + Main Rounded Stage + Right Context Panel */}
-      <div className="flex-1 min-h-0 flex gap-2.5 pt-2 pr-2.5 pb-2.5">
-        {/* Left Slim 64px Icon Rail */}
-        <IconRail
-          activePage={activePage}
-          selectedServerId={selectedServerId}
-          servers={servers}
-          javaMissing={Boolean(systemInfo && systemInfo.java_count === 0)}
-          playitOnline={Boolean(playitStatus?.running && playitStatus?.phase === 'running')}
-          onSelectPage={(p) => setActivePage(p)}
-          onSelectServer={handleSelectServer}
-          onOpenCreate={() => openCreateModal()}
+        {/* Architectural Top Bar */}
+        <TopBar
+          theme={theme}
+          pageLabel={pageLabel}
+          javaCount={systemInfo?.java_count ?? 0}
+          runningCount={runningCount}
+          isDesktopApp={isDesktopApp}
+          isMaximized={isMaximized}
+          isRemoteSession={isRemoteSession}
+          remoteHost={remoteSession?.public_host}
+          onReturnLocal={handleReturnLocal}
+          onLogoutRemote={handleLogoutRemote}
+          onChangeTheme={handleChangeTheme}
+          onOpenImport={() => setImportServerOpen(true)}
+          onOpenJava={() => setActivePage('java')}
+          onOpenWebBrowser={handleOpenWebBrowser}
+          onRequestShutdown={() => setConfirmShutdownOpen(true)}
+          onMinimize={handleMinimizeWindow}
+          onToggleMaximize={handleToggleMaximize}
+          onCloseWindow={handleCloseDesktopWindow}
+          onStartDrag={handleStartDrag}
         />
 
-        {/* Center Main Rounded Stage */}
-        <main className="flex-1 min-w-0 launcher-stage rounded-2xl overflow-y-auto px-5 sm:px-7 py-6">
-          <div className="w-full max-w-[1200px] mx-auto">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={viewKey}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              >
-                {activePage === 'home' && (
-                  <HomeView
-                    systemInfo={systemInfo}
-                    servers={servers}
-                    onOpenLibrary={() => setActivePage('library')}
-                    onOpenBrowse={(type) => {
-                      if (type) setHubFilters((prev) => ({ ...prev, contentType: type }));
-                      setActivePage('browse');
-                    }}
-                    onOpenCreate={openCreateModal}
-                    onOpenImportServer={() => setImportServerOpen(true)}
-                    onOpenJava={() => setActivePage('java')}
-                    onQuickDownloadJava={handleQuickDownloadJava}
-                    onSelectServer={handleSelectServer}
-                    onStartServer={handleStartServer}
-                    onStopServer={handleStopServer}
-                    onInstallFeaturedPack={(hit) => {
-                      setHubFilters((prev) => ({ ...prev, contentType: 'modpack', source: 'modrinth' }));
-                      setPendingFeaturedPack(hit);
-                      setActivePage('browse');
-                    }}
-                  />
-                )}
+        {/* 2-Pane Control Studio Shell: Collapsible Labeled Sidebar + Full-Width Workspace */}
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <SidebarNav
+            activePage={activePage}
+            selectedServerId={selectedServerId}
+            servers={servers}
+            systemInfo={systemInfo}
+            playitStatus={playitStatus}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={handleToggleSidebar}
+            onSelectPage={(p) => setActivePage(p)}
+            onSelectServer={handleSelectServer}
+            onOpenCreate={() => openCreateModal()}
+          />
 
-                {activePage === 'browse' && (
-                  <ContentHubView
-                    filters={hubFilters}
-                    servers={servers}
-                    curseforgeConfigured={Boolean(systemInfo?.curseforge_configured)}
-                    onChangeFilters={(patch) => setHubFilters((prev) => ({ ...prev, ...patch }))}
-                    onOpenSettings={() => setActivePage('settings')}
-                    onServerCreated={(srv) =>
-                      handleServerReady(srv, `Creating modpack server "${srv.name}"...`)
-                    }
-                    onTasksStarted={refreshCore}
-                    onNotify={notify}
-                    externalInstallPack={pendingFeaturedPack}
-                    onClearExternalPack={() => setPendingFeaturedPack(null)}
-                    externalSearchQuery={pendingSearchQuery}
-                    onClearExternalQuery={() => setPendingSearchQuery(null)}
-                  />
-                )}
+          {/* Full-Width Main Workspace */}
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="flex-1 min-w-0 launcher-stage overflow-y-auto px-5 sm:px-7 py-6"
+          >
+            <div className="w-full max-w-[1320px] mx-auto">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={viewKey}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                  className="isolate"
+                >
+                  {activePage === 'home' && (
+                    <HomeView
+                      theme={theme}
+                      systemInfo={systemInfo}
+                      servers={servers}
+                      playitStatus={playitStatus}
+                      onOpenLibrary={() => setActivePage('library')}
+                      onOpenBrowse={(type) => {
+                        if (type) setHubFilters((prev) => ({ ...prev, contentType: type }));
+                        setActivePage('browse');
+                      }}
+                      onOpenCreate={openCreateModal}
+                      onOpenImportServer={() => setImportServerOpen(true)}
+                      onOpenJava={() => setActivePage('java')}
+                      onOpenPlayit={() => setActivePage('playit')}
+                      onOpenLegal={() => setActivePage('legal')}
+                      onQuickDownloadJava={handleQuickDownloadJava}
+                      onSelectServer={handleSelectServer}
+                      onStartServer={handleStartServer}
+                      onStopServer={handleStopServer}
+                      onInstallFeaturedPack={(hit) => {
+                        setHubFilters((prev) => ({ ...prev, contentType: 'modpack', source: 'modrinth' }));
+                        setPendingFeaturedPack(hit);
+                        setActivePage('browse');
+                      }}
+                    />
+                  )}
 
-                {activePage === 'library' && (
-                  <LibraryView
-                    servers={servers}
-                    onSelectServer={handleSelectServer}
-                    onOpenCreate={(importPack) => openCreateModal(undefined, Boolean(importPack))}
-                    onOpenImportServer={() => setImportServerOpen(true)}
-                    onOpenExportServer={(srv) => setExportServerTarget(srv)}
-                    onStartServer={handleStartServer}
-                    onStopServer={handleStopServer}
-                  />
-                )}
+                  {activePage === 'browse' && (
+                    <ContentHubView
+                      filters={hubFilters}
+                      servers={servers}
+                      curseforgeConfigured={Boolean(systemInfo?.curseforge_configured)}
+                      onChangeFilters={(patch) => setHubFilters((prev) => ({ ...prev, ...patch }))}
+                      onOpenSettings={() => setActivePage('settings')}
+                      onServerCreated={(srv) =>
+                        handleServerReady(srv, `Creating modpack server "${srv.name}"...`)
+                      }
+                      onTasksStarted={refreshCore}
+                      onNotify={notify}
+                      externalInstallPack={pendingFeaturedPack}
+                      onClearExternalPack={() => setPendingFeaturedPack(null)}
+                      externalSearchQuery={pendingSearchQuery}
+                      onClearExternalQuery={() => setPendingSearchQuery(null)}
+                    />
+                  )}
 
-                {activePage === 'playit' && (
-                  <PlayitView
-                    status={playitStatus}
-                    remoteStatus={remoteStatus}
-                    isDesktopApp={isDesktopApp}
-                    isRemoteSession={isRemoteSession}
-                    servers={servers}
-                    onStatusChange={setPlayitStatus}
-                    onRemoteStatusChange={setRemoteStatus}
-                    onSelectServer={handleSelectServer}
-                    onStartServer={handleStartServer}
-                    onTasksStarted={refreshCore}
-                    onNotify={notify}
-                  />
-                )}
+                  {activePage === 'library' && (
+                    <LibraryView
+                      servers={servers}
+                      onSelectServer={handleSelectServer}
+                      onOpenCreate={(importPack) => openCreateModal(undefined, Boolean(importPack))}
+                      onOpenImportServer={() => setImportServerOpen(true)}
+                      onOpenExportServer={(srv) => setExportServerTarget(srv)}
+                      onStartServer={handleStartServer}
+                      onStopServer={handleStopServer}
+                    />
+                  )}
 
-                {activePage === 'server' && selectedServer && (
-                  <ServerDetailView
-                    server={selectedServer}
-                    javaInstallations={systemInfo?.java_installations || []}
-                    playitStatus={playitStatus}
-                    onBack={() => setActivePage('library')}
-                    onOpenPlayit={() => setActivePage('playit')}
-                    onServerUpdated={(updated) => {
-                      setServers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-                    }}
-                    onStatusUpdate={handleStatusUpdate}
-                    onDeleted={(id) => {
-                      setServers((prev) => prev.filter((s) => s.id !== id));
-                      setSelectedServerId(null);
-                      setActivePage('library');
-                    }}
-                    onBrowseForServer={(srv, initialQuery, contentType) => {
-                      const resolvedType =
-                        contentType ||
-                        (srv.loader === 'paper' || srv.loader === 'crossplay' ? 'plugin' : 'mod');
-                      setHubFilters((prev) => ({
-                        ...prev,
-                        source:
-                          resolvedType === 'datapack' || resolvedType === 'world'
-                            ? 'modrinth'
-                            : prev.source,
-                        targetServerId: srv.id,
-                        contentType: resolvedType,
-                      }));
-                      if (initialQuery) setPendingSearchQuery(initialQuery);
-                      setActivePage('browse');
-                    }}
-                    onOpenExportServer={(srv) => setExportServerTarget(srv)}
-                    onTasksStarted={refreshCore}
-                    onNotify={notify}
-                  />
-                )}
+                  {activePage === 'public' && (
+                    <PublicServersView
+                      servers={servers}
+                      playitStatus={playitStatus}
+                      onServerUpdated={(updated) => {
+                        setServers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+                      }}
+                      onPlayitStatusChange={setPlayitStatus}
+                      onOpenPlayit={() => setActivePage('playit')}
+                      onOpenSettings={() => setActivePage('settings')}
+                      onSelectServer={handleSelectServer}
+                      onTasksStarted={refreshCore}
+                      onNotify={notify}
+                    />
+                  )}
 
-                {activePage === 'server' && !selectedServer && (
-                  <LibraryView
-                    servers={servers}
-                    onSelectServer={handleSelectServer}
-                    onOpenCreate={(importPack) => openCreateModal(undefined, Boolean(importPack))}
-                    onOpenImportServer={() => setImportServerOpen(true)}
-                    onOpenExportServer={(srv) => setExportServerTarget(srv)}
-                    onStartServer={handleStartServer}
-                    onStopServer={handleStopServer}
-                  />
-                )}
+                  {activePage === 'playit' && (
+                    <PlayitView
+                      status={playitStatus}
+                      remoteStatus={remoteStatus}
+                      isDesktopApp={isDesktopApp}
+                      isRemoteSession={isRemoteSession}
+                      servers={servers}
+                      onStatusChange={setPlayitStatus}
+                      onRemoteStatusChange={setRemoteStatus}
+                      onSelectServer={handleSelectServer}
+                      onStartServer={handleStartServer}
+                      onTasksStarted={refreshCore}
+                      onNotify={notify}
+                    />
+                  )}
 
-                {activePage === 'java' && (
-                  <JavaManagerView
-                    onTasksStarted={refreshCore}
-                    onJavaChanged={refreshCore}
-                    onNotify={notify}
-                  />
-                )}
+                  {activePage === 'server' && selectedServer && (
+                    <ServerDetailView
+                      server={selectedServer}
+                      javaInstallations={systemInfo?.java_installations || []}
+                      playitStatus={playitStatus}
+                      onBack={() => setActivePage('library')}
+                      onOpenPlayit={() => setActivePage('playit')}
+                      onOpenPublicServers={() => setActivePage('public')}
+                      onServerUpdated={(updated) => {
+                        setServers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+                      }}
+                      onStatusUpdate={handleStatusUpdate}
+                      onDeleted={(id) => {
+                        setServers((prev) => prev.filter((s) => s.id !== id));
+                        setSelectedServerId(null);
+                        setActivePage('library');
+                      }}
+                      onBrowseForServer={(srv, initialQuery, contentType) => {
+                        const resolvedType =
+                          contentType ||
+                          (srv.loader === 'paper' || srv.loader === 'crossplay' ? 'plugin' : 'mod');
+                        setHubFilters((prev) => ({
+                          ...prev,
+                          source:
+                            resolvedType === 'datapack' || resolvedType === 'world'
+                              ? 'modrinth'
+                              : prev.source,
+                          targetServerId: srv.id,
+                          contentType: resolvedType,
+                        }));
+                        if (initialQuery) setPendingSearchQuery(initialQuery);
+                        setActivePage('browse');
+                      }}
+                      onOpenExportServer={(srv) => setExportServerTarget(srv)}
+                      onTasksStarted={refreshCore}
+                      onNotify={notify}
+                    />
+                  )}
 
-                {activePage === 'settings' && (
-                  <SettingsView
-                    settings={settings}
-                    systemInfo={systemInfo}
-                    theme={theme}
-                    onChangeTheme={handleChangeTheme}
-                    onSettingsSaved={(s) => {
-                      setSettings(s);
+                  {activePage === 'server' && !selectedServer && (
+                    <LibraryView
+                      servers={servers}
+                      onSelectServer={handleSelectServer}
+                      onOpenCreate={(importPack) => openCreateModal(undefined, Boolean(importPack))}
+                      onOpenImportServer={() => setImportServerOpen(true)}
+                      onOpenExportServer={(srv) => setExportServerTarget(srv)}
+                      onStartServer={handleStartServer}
+                      onStopServer={handleStopServer}
+                    />
+                  )}
+
+                  {activePage === 'java' && (
+                    <JavaManagerView
+                      onTasksStarted={refreshCore}
+                      onJavaChanged={refreshCore}
+                      onNotify={notify}
+                    />
+                  )}
+
+                  {activePage === 'settings' && (
+                    <SettingsView
+                      settings={settings}
+                      systemInfo={systemInfo}
+                      theme={theme}
+                      onChangeTheme={handleChangeTheme}
+                      onSettingsSaved={(s) => {
+                        setSettings(s);
+                        refreshCore();
+                      }}
+                      onOpenLegal={() => setActivePage('legal')}
+                      onNotify={notify}
+                    />
+                  )}
+
+                  {activePage === 'legal' && <LegalView />}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </main>
+        </div>
+
+        {/* Modals */}
+        <CreateServerModal
+          open={createOpen}
+          initialLoader={createLoaderPreset}
+          initialImportMode={createImportMode}
+          settings={settings}
+          onClose={() => setCreateOpen(false)}
+          onCreated={(srv) => handleServerReady(srv, `Creating server "${srv.name}"...`)}
+        />
+
+        <ImportServerModal
+          open={importServerOpen}
+          onClose={() => setImportServerOpen(false)}
+          onImported={(srv, taskId) =>
+            handleServerReady(srv, taskId ? `Importing "${srv.name}"...` : `Linked "${srv.name}"`)
+          }
+        />
+
+        <ExportServerModal
+          server={exportServerTarget}
+          onClose={() => setExportServerTarget(null)}
+          onTasksStarted={refreshCore}
+          onNotify={notify}
+        />
+
+        <ConfirmModal
+          open={confirmShutdownOpen}
+          title={isDesktopApp ? 'Shut down ALauncher?' : 'Stop ALauncher Website?'}
+          description={
+            runningCount > 0
+              ? `You currently have ${runningCount} running Minecraft server${runningCount === 1 ? '' : 's'}. ALauncher will save worlds, stop all servers and playit.gg tunnels, and cleanly shut down http://127.0.0.1:8765.`
+              : 'This cleanly stops the local ALauncher server (http://127.0.0.1:8765) and any active playit.gg tunnel. You can start it again anytime using start-alauncher.bat or ALauncher.exe.'
+          }
+          confirmLabel={isDesktopApp ? 'Shut Down' : 'Stop Website'}
+          tone="danger"
+          onConfirm={handleConfirmShutdown}
+          onCancel={() => setConfirmShutdownOpen(false)}
+        />
+
+        {/* Stopped / Shut Down Overlay */}
+        <AnimatePresence>
+          {isShutDown && (
+            <motion.div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="shutdown-heading"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-xl flex items-center justify-center p-4"
+            >
+              <div className="modal-surface rounded-2xl p-8 max-w-md w-full text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-400 flex items-center justify-center mx-auto">
+                  <Power className="w-6 h-6" aria-hidden="true" />
+                </div>
+                <h2 id="shutdown-heading" className="font-display text-xl font-bold text-[var(--text-primary)]">
+                  ALauncher Stopped
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  All servers, tunnels, and the local website (<code className="font-mono">127.0.0.1:8765</code>) have shut down cleanly. You can safely close this browser tab now.
+                </p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsShutDown(false);
                       refreshCore();
                     }}
-                    onNotify={notify}
-                  />
-                )}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-        </main>
-
-        {/* Right Contextual Panel: Filters on Content Hub, System & Activity elsewhere! */}
-        {activePage === 'browse' ? (
-          <ContentHubFiltersPanel
-            filters={hubFilters}
-            servers={servers}
-            curseforgeConfigured={Boolean(systemInfo?.curseforge_configured)}
-            onChange={(patch) => setHubFilters((prev) => ({ ...prev, ...patch }))}
-            onReset={() =>
-              setHubFilters((prev) => ({
-                ...prev,
-                loader: '',
-                mcVersion: '',
-                categories: [],
-              }))
-            }
-            onOpenSettings={() => setActivePage('settings')}
-          />
-        ) : (
-          <RightPanel
-            systemInfo={systemInfo}
-            servers={servers}
-            playitStatus={playitStatus}
-            onRefresh={refreshCore}
-            onSelectServer={handleSelectServer}
-            onStopServer={handleStopServer}
-            onOpenImportServer={() => setImportServerOpen(true)}
-            onOpenBrowse={() => setActivePage('browse')}
-            onOpenPlayit={() => setActivePage('playit')}
-            onOpenJava={() => setActivePage('java')}
-            onOpenSettings={() => setActivePage('settings')}
-          />
-        )}
-      </div>
-
-      {/* Modals */}
-      <CreateServerModal
-        open={createOpen}
-        initialLoader={createLoaderPreset}
-        initialImportMode={createImportMode}
-        settings={settings}
-        onClose={() => setCreateOpen(false)}
-        onCreated={(srv) => handleServerReady(srv, `Creating server "${srv.name}"...`)}
-      />
-
-      <ImportServerModal
-        open={importServerOpen}
-        onClose={() => setImportServerOpen(false)}
-        onImported={(srv, taskId) =>
-          handleServerReady(srv, taskId ? `Importing "${srv.name}"...` : `Linked "${srv.name}"`)
-        }
-      />
-
-      <ExportServerModal
-        server={exportServerTarget}
-        onClose={() => setExportServerTarget(null)}
-        onTasksStarted={refreshCore}
-        onNotify={notify}
-      />
-
-      <ConfirmModal
-        open={confirmShutdownOpen}
-        title={isDesktopApp ? 'Shut down ALauncher?' : 'Stop ALauncher Website?'}
-        description={
-          runningCount > 0
-            ? `You currently have ${runningCount} running Minecraft server${runningCount === 1 ? '' : 's'}. ALauncher will save worlds, stop all servers and playit.gg tunnels, and cleanly shut down http://127.0.0.1:8765.`
-            : 'This cleanly stops the local ALauncher server (http://127.0.0.1:8765) and any active playit.gg tunnel. You can start it again anytime using start-alauncher.bat or ALauncher.exe.'
-        }
-        confirmLabel={isDesktopApp ? 'Shut Down' : 'Stop Website'}
-        tone="danger"
-        onConfirm={handleConfirmShutdown}
-        onCancel={() => setConfirmShutdownOpen(false)}
-      />
-
-      {/* Stopped / Shut Down Overlay */}
-      <AnimatePresence>
-        {isShutDown && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-xl flex items-center justify-center p-4"
-          >
-            <div className="modal-surface rounded-2xl p-8 max-w-md w-full text-center space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-400 flex items-center justify-center mx-auto">
-                <Power className="w-6 h-6" />
+                    className="btn-secondary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Reconnect (if restarted)</span>
+                  </button>
+                </div>
               </div>
-              <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
-                ALauncher Stopped
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                All servers, tunnels, and the local website (<code className="font-mono">127.0.0.1:8765</code>) have shut down cleanly. You can safely close this browser tab now.
-              </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsShutDown(false);
-                    refreshCore();
-                  }}
-                  className="btn-secondary inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Reconnect (if restarted)</span>
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Bottom-Center Floating Notifications (never overlaps Filters header or TopBar) */}
-      <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 space-y-2 max-w-sm pointer-events-none">
-        <AnimatePresence>
-          {notices.map((n) => (
-            <motion.div
-              key={n.id}
-              initial={{ opacity: 0, y: 14, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-              className={`pointer-events-auto px-4 py-2.5 rounded-xl border backdrop-blur-xl shadow-2xl text-xs font-semibold flex items-center gap-2.5 whitespace-nowrap ${
-                n.type === 'error'
-                  ? 'bg-rose-950/95 border-rose-500/40 text-rose-200'
-                  : 'modal-surface text-[var(--text-primary)]'
-              }`}
-            >
-              {n.type === 'error' ? (
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 accent-text shrink-0" />
-              )}
-              <span>{n.message}</span>
             </motion.div>
-          ))}
+          )}
         </AnimatePresence>
-      </div>
 
-      {/* Background Job Progress */}
-      <JobToastBar
-        tasks={tasks}
-        dismissedIds={dismissedTasks}
-        onDismiss={(id) => setDismissedTasks((prev) => new Set(prev).add(id))}
-      />
-    </div>
+        {/* Bottom-Center Floating Notifications (Accessible Live Region) */}
+        <div
+          aria-live="polite"
+          aria-atomic="false"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 space-y-2 w-max max-w-[min(92vw,32rem)] pointer-events-none"
+        >
+          <AnimatePresence>
+            {notices.map((n) => (
+              <motion.div
+                key={n.id}
+                role={n.type === 'error' ? 'alert' : 'status'}
+                initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                transition={{ duration: 0.16 }}
+                className={`pointer-events-auto px-4 py-2.5 rounded-xl border backdrop-blur-xl shadow-2xl text-xs font-semibold flex items-center gap-2.5 ${
+                  n.type === 'error'
+                    ? 'bg-rose-950/95 border-rose-500/45 text-rose-100'
+                    : 'modal-surface text-[var(--text-primary)]'
+                }`}
+              >
+                {n.type === 'error' ? (
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 accent-text shrink-0" aria-hidden="true" />
+                )}
+                <span>{n.message}</span>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+
+        {/* Background Job Progress */}
+        <JobToastBar
+          tasks={tasks}
+          dismissedIds={dismissedTasks}
+          onDismiss={(id) => setDismissedTasks((prev) => new Set(prev).add(id))}
+        />
+      </div>
+    </MotionConfig>
   );
 }

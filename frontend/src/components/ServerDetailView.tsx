@@ -10,8 +10,10 @@ import {
   Globe,
   Link2,
   Loader2,
+  Lock,
   Package,
   Play,
+  Radio,
   RotateCw,
   Skull,
   Sliders,
@@ -43,6 +45,7 @@ interface ServerDetailViewProps {
   playitStatus: PlayitStatus | null;
   onBack: () => void;
   onOpenPlayit: () => void;
+  onOpenPublicServers?: () => void;
   onServerUpdated: (srv: ServerRecord) => void;
   onStatusUpdate: (serverId: string, status: ServerRuntimeStatus) => void;
   onDeleted: (serverId: string) => void;
@@ -64,6 +67,7 @@ export function ServerDetailView({
   playitStatus,
   onBack,
   onOpenPlayit,
+  onOpenPublicServers,
   onServerUpdated,
   onStatusUpdate,
   onDeleted,
@@ -76,8 +80,42 @@ export function ServerDetailView({
   const [initialFileToOpen, setInitialFileToOpen] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [crossplayBusy, setCrossplayBusy] = useState(false);
+  const [visibilityBusy, setVisibilityBusy] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [copiedPublic, setCopiedPublic] = useState(false);
+
+  const isPublicServer = server.visibility === 'public';
+
+  const handleToggleVisibility = async () => {
+    setVisibilityBusy(true);
+    try {
+      const next = isPublicServer ? 'private' : 'public';
+      const res = await api.setServerVisibility(server.id, { visibility: next });
+      if (res.needs_playit) {
+        onNotify(
+          'Open playit.gg tunnel first to make this server Public — opening Public Server Dashboard...',
+          'error'
+        );
+        if (onOpenPublicServers) {
+          onOpenPublicServers();
+        } else {
+          onOpenPlayit();
+        }
+        return;
+      }
+      if (res.server) onServerUpdated(res.server);
+      onNotify(
+        next === 'public'
+          ? `"${server.name}" is now Public on the Server Dashboard!`
+          : `"${server.name}" is now Private.`,
+        'success'
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setVisibilityBusy(false);
+    }
+  };
 
   const crossplay = server.crossplay;
   const crossplaySupported = Boolean(
@@ -262,6 +300,30 @@ export function ServerDetailView({
                     <span>Play with Friends</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  disabled={visibilityBusy}
+                  onClick={handleToggleVisibility}
+                  title={
+                    isPublicServer
+                      ? 'Server is Public on the Server Dashboard — click to switch to Private'
+                      : 'Server is Private — click to make Public via playit.gg'
+                  }
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                    isPublicServer
+                      ? 'bg-emerald-500/18 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+                      : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  {visibilityBusy ? (
+                    <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  ) : isPublicServer ? (
+                    <Radio className="w-3 h-3" aria-hidden="true" />
+                  ) : (
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  <span>{isPublicServer ? 'Public' : 'Private'}</span>
+                </button>
                 <span className="text-xs font-mono text-[var(--text-muted)]">
                   {(server.max_ram_mb / 1024).toFixed(1)} GB RAM
                 </span>

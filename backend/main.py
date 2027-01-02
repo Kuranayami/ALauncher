@@ -115,14 +115,27 @@ from .models import (
     ModUpdateApplyRequest,
     PlayerActionRequest,
     PropertiesUpdateRequest,
+    PublicServerJoinRequest,
     RemoteAuthRequest,
     RemoteSafeModeRequest,
     RemoteShareStartRequest,
     ResourcePackConfigRequest,
     ResourcePackInspectRequest,
+    ServerVisibilityRequest,
     SettingsUpdateRequest,
     UpdateServerConfigRequest,
     WorldResetRequest,
+)
+from .public_directory import (
+    heartbeat_all_public_servers,
+    list_public_servers,
+    set_server_visibility,
+    validate_registry_url,
+)
+from .sklauncher_bridge import (
+    build_mrpack_from_listing,
+    detect_sklauncher,
+    install_server_to_sklauncher,
 )
 from .remote_share import (
     REMOTE_SESSION_COOKIE,
@@ -198,7 +211,24 @@ from .updater import (
 async def lifespan(_app: FastAPI):
     ensure_dirs()
     automation_manager.start()
+
+    async def _public_heartbeat_loop() -> None:
+        while True:
+            try:
+                await asyncio.sleep(45)
+                await heartbeat_all_public_servers()
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                pass
+
+    hb_task = asyncio.create_task(_public_heartbeat_loop())
     yield
+    hb_task.cancel()
+    try:
+        await hb_task
+    except asyncio.CancelledError:
+        pass
     await automation_manager.stop()
     await remote_share_manager.stop()
     await playit_manager.stop()
@@ -207,7 +237,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ALauncher API",
-    version="1.1.2",
+    version="1.2.0",
     description="Local Minecraft Server Launcher supporting Vanilla, Fabric, Forge, NeoForge, Paper, custom mods & modpacks.",
     lifespan=lifespan,
 )
@@ -352,8 +382,9 @@ def _enrich_server(server_id: str, record: dict[str, Any]) -> dict[str, Any]:
         )
     backup_count = len(list_backups(server_dir))
     crossplay = detect_crossplay_state(server_dir, str(record.get("loader") or "vanilla"), record)
+    safe_record = {k: v for k, v in record.items() if k != "public_owner_token"}
     return {
-        **record,
+        **safe_record,
         "id": server_id,
         "path": str(server_dir),
         "eula_accepted": eula,
@@ -364,6 +395,9 @@ def _enrich_server(server_id: str, record: dict[str, Any]) -> dict[str, Any]:
         "backup_count": backup_count,
         "linked": bool(record.get("custom_path")),
         "has_icon": (server_dir / "server-icon.png").exists(),
+        "visibility": str(record.get("visibility") or "private"),
+        "public_address": str(record.get("public_address") or ""),
+        "public_description": str(record.get("public_description") or ""),
         "crossplay": crossplay,
         "automation": get_server_automation(record),
         "runtime": rt,
@@ -379,7 +413,7 @@ async def api_health() -> dict[str, Any]:
     return {
         "ok": True,
         "app_name": "ALauncher",
-        "version": "1.1.2",
+        "version": "1.2.0",
         "packaged": IS_FROZEN,
         "data_dir": str(DATA_DIR.resolve()),
     }
@@ -392,7 +426,7 @@ async def api_system_info() -> dict[str, Any]:
     reg = load_servers_registry()
     return {
         "app_name": "ALauncher",
-        "version": "1.1.2",
+        "version": "1.2.0",
         "packaged": IS_FROZEN,
         "web_url": "http://127.0.0.1:8765",
         "data_dir": str(DATA_DIR.resolve()),
@@ -509,6 +543,13 @@ async def api_update_settings(req: SettingsUpdateRequest) -> dict[str, Any]:
     elif incoming_wh is not None and incoming_wh.strip():
         try:
             current["discord_webhook_url"] = validate_discord_webhook_url(incoming_wh)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    incoming_dir_url = updates.pop("public_directory_url", None)
+    if incoming_dir_url is not None:
+        try:
+            current["public_directory_url"] = validate_registry_url(incoming_dir_url)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
@@ -2720,6 +2761,79 @@ async def api_update_engine(server_id: str, req: EngineUpdateRequest) -> dict[st
         server_id=server_id,
     )
     return {"task_id": task_id}
+
+
+# ---------------------------------------------------------------------------
+# Public / Private Server Directory & SKlauncher 4.0 Integration
+# ---------------------------------------------------------------------------
+
+@app.get("/api/sklauncher/status")
+async def api_sklauncher_status() -> dict[str, Any]:
+    return await asyncio.to_thread(detect_sklauncher)
+
+
+@app.get("/api/public-servers")
+async def api_list_public_servers() -> dict[str, Any]:
+    data = await list_public_servers()
+    sk = await asyncio.to_thread(detect_sklauncher)
+    return {**data, "sklauncher": sk}
+
+
+@app.post("/api/servers/{server_id}/visibility")
+async def api_set_server_visibility(
+    server_id: str, req: ServerVisibilityRequest
+) -> dict[str, Any]:
+    _require_server(server_id)
+    try:
+        res = await set_server_visibility(
+            server_id,
+            req.visibility,
+            description=req.description,
+            custom_address=req.custom_address,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to update server visibility: {exc}")
+
+    updated_rec = get_server_record(server_id)
+    if updated_rec:
+        res["server"] = _enrich_server(server_id, updated_rec)
+    return res
+
+
+@app.post("/api/public-servers/join-sklauncher")
+async def api_join_public_server_sklauncher(req: PublicServerJoinRequest) -> dict[str, Any]:
+    listing = req.model_dump()
+
+    async def _job(tid: str) -> dict[str, Any]:
+        def _cb(p: float, m: str) -> None:
+            task_manager.update(tid, progress=p, message=m)
+
+        return await install_server_to_sklauncher(
+            listing,
+            launch_after=req.launch_after,
+            progress_cb=_cb,
+        )
+
+    task_id = task_manager.spawn(
+        title=f"Install & Join {req.name} in SKlauncher",
+        kind="sklauncher_join",
+        coro_factory=_job,
+    )
+    return {"task_id": task_id}
+
+
+@app.post("/api/public-servers/download-mrpack")
+async def api_download_public_server_mrpack(req: PublicServerJoinRequest):
+    from fastapi.responses import Response
+
+    raw_bytes, filename = build_mrpack_from_listing(req.model_dump())
+    return Response(
+        content=raw_bytes,
+        media_type="application/x-modrinth-modpack+zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ---------------------------------------------------------------------------

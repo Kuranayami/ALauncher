@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <radialGradient id="glow1" cx="85%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.28"/>
+      <stop offset="45%" stop-color="#10b981" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#070d0c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="12%" cy="92%" r="48%">
+      <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#070d0c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#070d0c"/>
+  <rect width="1200" height="630" fill="url(#glow1)"/>
+  <rect width="1200" height="630" fill="url(#glow2)"/>
+  <rect x="48" y="48" width="1104" height="534" rx="28" fill="#0d1715" stroke="#10b981" stroke-opacity="0.28" stroke-width="2"/>
+  <rect x="96" y="108" width="76" height="76" rx="20" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-width="2.5"/>
+  <path d="M134 122L153 133V159L134 170L115 159V133L134 122Z" stroke="#6ee7b7" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M125.5 156L134 136L142.5 156M128.5 149.5H139.5" stroke="#f1f7f5" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="196" y="146" fill="#6ee7b7" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" letter-spacing="1.5">LOCAL-FIRST MINECRAFT SERVER STUDIO</text>
+  <text x="196" y="182" fill="#f1f7f5" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="40" font-weight="800">ALauncher</text>
+  <text x="96" y="274" fill="#f1f7f5" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="52" font-weight="800">Host &amp; manage any</text>
+  <text x="96" y="338" fill="#f1f7f5" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="52" font-weight="800">Minecraft server in 1 click.</text>
+  <text x="96" y="400" fill="#a8beb7" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="24" font-weight="500">Vanilla · Fabric · Forge · NeoForge · Paper · Java + Bedrock Crossplay</text>
+  <text x="96" y="438" fill="#a8beb7" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="24" font-weight="500">5-layer client-mod filtering · Built-in playit.gg · Windows 11, Linux &amp; Web</text>
+  <rect x="96" y="492" width="320" height="48" rx="14" fill="#10b981"/>
+  <text x="128" y="523" fill="#031910" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="800">kuralauncher.ai.studio</text>
+  <text x="444" y="523" fill="#89a39b" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="600">© Kuranayami · All Rights Reserved · Not an official Minecraft product</text>
+</svg>

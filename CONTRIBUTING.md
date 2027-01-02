@@ -1,6 +1,8 @@
-# Contributing to ALauncher
+# Contributing & Licensing Notice
 
-Thanks for helping improve **ALauncher**!
+**ALauncher** is proprietary software owned by **Kuranayami** (Copyright © 2026–2027 Kuranayami, **All Rights Reserved** — see [LICENSE](LICENSE)).
+
+Bug reports and feature suggestions via GitHub Issues are welcome. Copying, modifying, rebranding, or republishing ALauncher or its code as your own software is not permitted without prior written permission from Kuranayami.
 
 ## Local Development Setup
 

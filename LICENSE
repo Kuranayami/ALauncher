@@ -1,21 +1,39 @@
-MIT License
+ALauncher Proprietary Software License (All Rights Reserved)
 
-Copyright (c) 2026 ALauncher Contributors
+Copyright (c) 2026-2027 Kuranayami. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This software, including its source code, user interface, graphics, branding,
+documentation, and compiled binaries ("ALauncher" or the "Software"), is the
+exclusive property of Kuranayami.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. PERMITTED PERSONAL USE
+   You are granted a limited, non-exclusive, non-transferable, revocable
+   license to download, install, and run official unmodified builds of
+   ALauncher obtained from https://kuralauncher.ai.studio/ or
+   https://github.com/Kuranayami/ALauncher strictly for personal,
+   non-commercial use to host and join Minecraft servers.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. RESTRICTIONS
+   Without prior written permission from Kuranayami, you may NOT:
+   - Copy, reproduce, or republish the Software or its source code as your own
+     project, fork, website, or application;
+   - Modify, rebrand, white-label, or create derivative works based on the
+     Software;
+   - Redistribute, mirror, sell, rent, lease, sublicense, or commercially
+     exploit the Software or any portion of it.
+
+3. THIRD-PARTY COMPONENTS
+   Third-party libraries and icons bundled with or referenced by ALauncher
+   (such as React, FastAPI, Tailwind CSS, Framer Motion, Lucide, etc.) remain
+   subject to their respective third-party licenses. Minecraft is a trademark
+   of Mojang Synergies AB / Microsoft Corporation. ALauncher is NOT an
+   official Minecraft product and is NOT approved by or associated with
+   Mojang or Microsoft.
+
+4. NO WARRANTY & LIMITATION OF LIABILITY
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL
+   THE AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE
+   USE OF THE SOFTWARE.

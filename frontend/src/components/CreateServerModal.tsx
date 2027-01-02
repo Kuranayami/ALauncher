@@ -249,14 +249,22 @@ export function CreateServerModal({
   };
 
   return (
-    <ModalShell open={open} onClose={onClose} maxWidth="max-w-[560px]">
+    <ModalShell
+      open={open}
+      onClose={onClose}
+      maxWidth="max-w-[560px]"
+      ariaLabelledBy="create-server-dialog-title"
+    >
       <div className="flex flex-col max-h-[88vh] overflow-hidden">
         {/* Clean Minimal Header */}
         <div className="shrink-0 flex items-center justify-between px-6 pt-5 pb-3">
           <div className="flex items-center gap-3">
-            <h2 className="font-display text-[17px] font-bold text-[var(--text-primary)]">
+            <h1
+              id="create-server-dialog-title"
+              className="font-display text-[17px] font-bold text-[var(--text-primary)]"
+            >
               {mode === 'custom' ? 'New Server' : 'Import Modpack'}
-            </h2>
+            </h1>
             <button
               type="button"
               onClick={() => {
@@ -272,9 +280,10 @@ export function CreateServerModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close new server dialog"
             className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 

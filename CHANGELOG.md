@@ -2,6 +2,19 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.2.0] — Control Studio Redesign, Public Server Dashboard & SKlauncher 4.0 Auto-Join
+
+### Added
+- **Original Control Studio Redesign & Emerald Slate Theme**: Brand-new 2-pane collapsible labeled navigation sidebar, full-width workspace, clean architectural TopBar, Bento Dashboard, horizontal Discover filter bar, WCAG AA contrast across all 5 themes, native HTML `<dialog>` modals, slashed zeros in monospace, `svh` full-screen sizing, hue-tinted layered shadows, and perceptual `oklab` eased gradients.
+- **Public / Private Server Dashboard (`Public Servers` tab)**:
+  - Toggle any server between **Private** and **Public** (prompts to start/open **playit.gg** first so hosts never expose their home IP).
+  - Includes a ready-to-deploy **Cloudflare Worker Public Directory** (`directory-worker/`) with CORS enabled so both ALauncher users and [kuralauncher.ai.studio](https://kuralauncher.ai.studio/) share the live public server list.
+- **SKlauncher 4.0 Auto-Join Connector + Manual Address Copy**:
+  - Automatically detects SKlauncher 4.0 on Windows & Linux, creates/updates an isolated server instance, downloads verified client mods & resource pack, writes Minecraft's NBT `servers.dat` with the live playit.gg address, registers `instances.json` (with `.bak` backup), and launches SKlauncher.
+  - Includes a dedicated **"Don't have SKlauncher? Copy Minecraft Server Address"** fallback button + `.mrpack` download for Modrinth App / Prism Launcher users.
+- **Legal, Privacy & Disclaimers (`Legal & About` + `PRIVACY.md`)**: Local-first privacy policy, strictly-necessary storage/cookie notice, Mojang/Microsoft non-affiliation disclaimer, accessibility statement, and links to [kuralauncher.ai.studio](https://kuralauncher.ai.studio/).
+- **Proprietary License (All Rights Reserved)**: Replaced MIT license with Kuranayami's All Rights Reserved license protecting ALauncher from unauthorized copying or republishing.
+
 ## [v1.1.2] — Friend Client Pack (`.mrpack`) & Server Resource Pack Auto-Prompt
 
 ### Added

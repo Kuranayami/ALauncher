@@ -8,9 +8,9 @@
 <p><strong>Host the Minecraft server itself. Leave the setup, mod filtering, and tunnels to ALauncher.</strong></p>
 
 <p>
-  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.1.2-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.1.2" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-22c55e?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT License" /></a>
-  <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-7c5cff?style=for-the-badge" alt="Cross-platform" />
+  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.2.0-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.2.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-ALL%20RIGHTS%20RESERVED-ef4444?style=for-the-badge" alt="All Rights Reserved" /></a>
+  <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-10b981?style=for-the-badge" alt="Cross-platform" />
   <img src="https://img.shields.io/badge/MODE-DESKTOP%20EXE%20%2B%20WEB%20UI-3b5bfd?style=for-the-badge" alt="Desktop EXE and Web UI" />
   <a href="SECURITY.md"><img src="https://img.shields.io/badge/SECURITY-LOCALHOST%20HARDENED-16a34a?style=for-the-badge&logo=shield&logoColor=white" alt="Localhost Hardened" /></a>
 </p>
@@ -19,7 +19,6 @@
   <a href="https://github.com/Kuranayami/ALauncher/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kuranayami/ALauncher/ci.yml?style=for-the-badge&label=CI" alt="CI Status" /></a>
   <a href="https://github.com/Kuranayami/ALauncher/actions/workflows/build-windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kuranayami/ALauncher/build-windows.yml?style=for-the-badge&label=WIN11%20EXE" alt="Windows Build Status" /></a>
   <a href="https://github.com/Kuranayami/ALauncher/actions/workflows/build-linux.yml"><img src="https://img.shields.io/github/actions/workflow/status/Kuranayami/ALauncher/build-linux.yml?style=for-the-badge&label=LINUX%20X64" alt="Linux Build Status" /></a>
-  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRS-WELCOME-22c55e?style=for-the-badge" alt="PRs Welcome" /></a>
 </p>
 
 <p>
@@ -39,11 +38,12 @@
 <p>🎮 Your local-first Minecraft Server Launcher &amp; Manager — Frameless Windows 11 Desktop App + Connected Web UI, zero terminal windows.</p>
 
 <p>
+  <a href="https://kuralauncher.ai.studio/">🌐 Official Download Website</a> &nbsp;·&nbsp;
   <a href="#screenshots">📸 Screenshots</a> &nbsp;·&nbsp;
   <a href="#whats-new">✨ What's New</a> &nbsp;·&nbsp;
   <a href="#quick-start">🚀 Quick Start</a> &nbsp;·&nbsp;
-  <a href="#how-it-works">🏗️ How It Works</a> &nbsp;·&nbsp;
-  <a href="SECURITY.md">🛡️ Security</a>
+  <a href="SECURITY.md">🛡️ Security</a> &nbsp;·&nbsp;
+  <a href="PRIVACY.md">🔒 Privacy</a>
 </p>
 
 </div>
@@ -80,6 +80,7 @@
 
 ## What's New
 
+- **[v1.2.0: Original Control Studio Redesign, Public/Private Server Dashboard (playit.gg + Cloudflare Worker), SKlauncher 4.0 Auto-Join & Legal/Privacy/A11y](CHANGELOG.md)**
 - **[v1.1.2: 1-Click Friend Client Pack (`.mrpack`) Export & Server Resource Pack Auto-Prompt (SHA-1)](CHANGELOG.md)**
 - **[v1.1.1: Paper 26.x / Bedrock Player Monitoring Fix & Built-In Server/Player Commands (Creative, Kill, TP, Give, World)](CHANGELOG.md)**
 - **[v1.1.0: Remote Co-Admin (Cloudflare Quick Tunnel), Linux GTK/WebKit2 Fixes, Custom Dropdowns & `+ Datapacks` Button](CHANGELOG.md)**
@@ -223,8 +224,11 @@ ALauncher/
 
 ---
 
-## Contributing & License
+## License, Privacy & Official Links
 
-Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request.
+- **Official Website:** [kuralauncher.ai.studio](https://kuralauncher.ai.studio/)
+- **Privacy & Cookies:** See [PRIVACY.md](PRIVACY.md) (100% local-first, zero analytics/tracking).
+- **Security:** See [SECURITY.md](SECURITY.md).
+- **License:** **Copyright © 2026–2027 Kuranayami. All Rights Reserved.** See [LICENSE](LICENSE). Official builds are free to download and run for personal, non-commercial use; copying, modifying, rebranding, redistributing, or republishing ALauncher as your own software without prior written permission is prohibited.
 
-Released under the [MIT License](LICENSE).
+> **Disclaimer:** NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB / Microsoft Corporation. Running a Minecraft server requires agreeing to the [Minecraft EULA](https://aka.ms/MinecraftEULA). All third-party trademarks (Fabric, Forge, NeoForge, PaperMC, GeyserMC, Modrinth, CurseForge, playit.gg, Cloudflare, Discord, Eclipse Adoptium) belong to their respective owners.

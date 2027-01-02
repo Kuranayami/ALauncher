@@ -127,16 +127,17 @@ export function FriendClientPackModal({
                 Export Friend Client Pack (.mrpack)
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                Send 1 file to Java friends — drops straight into Modrinth App, Prism, or SKlauncher
+                Send 1 file to Java friends — imports directly into Modrinth App, Prism Launcher, or compatible .mrpack launchers
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close export friend client pack dialog"
             className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 

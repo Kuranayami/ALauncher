@@ -136,6 +136,7 @@ class SettingsUpdateRequest(BaseModel):
     auto_accept_eula: bool | None = None
     auto_download_java: bool | None = None
     theme: Literal["violet", "emerald", "nether", "end", "ocean", "daylight"] | None = None
+    public_directory_url: str | None = None
 
 
 class AutomationConfigRequest(BaseModel):
@@ -197,6 +198,24 @@ class ResourcePackConfigRequest(BaseModel):
     sha1: str = Field("", max_length=64)
     require_resource_pack: bool = False
     prompt: str = Field("", max_length=500)
+
+
+class ServerVisibilityRequest(BaseModel):
+    visibility: Literal["private", "public"]
+    description: str | None = Field(None, max_length=180)
+    custom_address: str | None = Field(None, max_length=255)
+
+
+class PublicServerJoinRequest(BaseModel):
+    id: str = Field(..., min_length=1, max_length=80)
+    name: str = Field(..., min_length=1, max_length=64)
+    address: str = Field(..., min_length=1, max_length=255)
+    mc_version: str = Field(..., min_length=1, max_length=32)
+    loader: str = Field("vanilla", max_length=24)
+    loader_version: str = Field("", max_length=48)
+    client_mods: list[dict[str, Any]] = Field(default_factory=list)
+    resource_pack: dict[str, Any] | None = None
+    launch_after: bool = True
 
 
 class TaskSnapshot(BaseModel):

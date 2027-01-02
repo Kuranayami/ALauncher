@@ -98,9 +98,13 @@ export function LibraryView({
 
       {/* Full-width Search Bar */}
       <div className="relative">
-        <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+        <label htmlFor="library-search-input" className="visually-hidden">
+          Search servers by name, loader, or version
+        </label>
         <input
-          type="text"
+          id="library-search-input"
+          type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search servers by name, loader, or version..."
@@ -137,28 +141,32 @@ export function LibraryView({
             className="px-3 py-1.5 rounded-lg text-xs min-w-[148px]"
           />
 
-          <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-chip)] border border-[var(--border-subtle)]">
+          <div role="group" aria-label="Server library layout" className="inline-flex p-0.5 rounded-lg bg-[var(--bg-chip)] border border-[var(--border-subtle)]">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
+              aria-label="Grid view"
+              aria-pressed={viewMode === 'grid'}
               className={`p-1.5 rounded-md cursor-pointer ${
                 viewMode === 'grid'
                   ? 'accent-pill'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
+              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => setViewMode('list')}
+              aria-label="List view"
+              aria-pressed={viewMode === 'list'}
               className={`p-1.5 rounded-md cursor-pointer ${
                 viewMode === 'list'
                   ? 'accent-pill'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <List className="w-3.5 h-3.5" />
+              <List className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -254,6 +262,7 @@ export function LibraryView({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      aria-label={`Export ${srv.name}`}
                       title="Export server"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -261,7 +270,7 @@ export function LibraryView({
                       }}
                       className="btn-secondary p-1.5 rounded-lg cursor-pointer"
                     >
-                      <Archive className="w-3.5 h-3.5" />
+                      <Archive className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                     {isLive ? (
                       <button

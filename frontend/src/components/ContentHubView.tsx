@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUp,
   Box,
@@ -15,6 +15,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
   User,
   X,
 } from 'lucide-react';
@@ -70,262 +71,6 @@ const CATEGORY_CHOICES = [
   'lightweight',
 ];
 
-interface ContentHubFiltersPanelProps {
-  filters: ContentHubFilterState;
-  servers: ServerRecord[];
-  curseforgeConfigured: boolean;
-  onChange: (patch: Partial<ContentHubFilterState>) => void;
-  onReset: () => void;
-  onOpenSettings: () => void;
-}
-
-/** Right-hand Filters panel shown when Content Hub is active */
-export function ContentHubFiltersPanel({
-  filters,
-  servers,
-  curseforgeConfigured,
-  onChange,
-  onReset,
-  onOpenSettings,
-}: ContentHubFiltersPanelProps) {
-  const targetServer = servers.find((s) => s.id === filters.targetServerId) || null;
-  const hasFilters =
-    Boolean(filters.loader) ||
-    Boolean(filters.mcVersion) ||
-    filters.categories.length > 0;
-
-  const toggleCategory = (cat: string) => {
-    const next = filters.categories.includes(cat)
-      ? filters.categories.filter((c) => c !== cat)
-      : [...filters.categories, cat];
-    onChange({ categories: next });
-  };
-
-  return (
-    <aside className="hidden xl:flex w-[272px] shrink-0 launcher-stage rounded-2xl flex-col justify-between overflow-hidden">
-      <div className="flex-1 overflow-y-auto p-4 space-y-5">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-2 text-xs font-bold text-[var(--text-primary)]">
-            <Filter className="w-3.5 h-3.5 accent-text" />
-            Filters
-          </span>
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={onReset}
-              className="text-[11px] font-semibold accent-text hover:underline cursor-pointer"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-
-        {/* SOURCE */}
-        <div className="space-y-2">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Source
-          </div>
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => onChange({ source: 'modrinth' })}
-              className={`py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                filters.source === 'modrinth'
-                  ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-strong)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-              }`}
-            >
-              Modrinth
-            </button>
-            <button
-              type="button"
-              onClick={() => onChange({ source: 'curseforge' })}
-              className={`py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                filters.source === 'curseforge'
-                  ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-strong)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-              }`}
-            >
-              CurseForge
-            </button>
-          </div>
-          {filters.source === 'curseforge' && !curseforgeConfigured && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="w-full text-left px-2.5 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 flex items-center justify-between cursor-pointer"
-            >
-              <span>Add CurseForge API key</span>
-              <Settings className="w-3 h-3" />
-            </button>
-          )}
-        </div>
-
-        {/* CONTENT TYPE */}
-        <div className="space-y-2">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Content Type
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {(
-              [
-                { id: 'modpack', label: 'Modpack' },
-                { id: 'mod', label: 'Mod' },
-                { id: 'plugin', label: 'Plugin' },
-                { id: 'datapack', label: 'Datapack' },
-                { id: 'world', label: 'World' },
-              ] as const
-            ).map((ct) => {
-              const active = filters.contentType === ct.id;
-              return (
-                <button
-                  key={ct.id}
-                  type="button"
-                  onClick={() => onChange({ contentType: ct.id })}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition text-left cursor-pointer ${
-                    active
-                      ? 'accent-pill'
-                      : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {ct.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* SERVER-SAFE FILTER (for Mods & Modpacks) */}
-        {filters.source === 'modrinth' &&
-          (filters.contentType === 'mod' || filters.contentType === 'modpack') && (
-            <div className="p-2.5 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] flex items-center justify-between gap-2">
-              <div className="text-[11px]">
-                <div className="font-semibold text-[var(--text-primary)] flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3 text-[#22c55e]" />
-                  Server-safe only
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)]">
-                  {filters.contentType === 'modpack'
-                    ? 'Hides client-only packs & filters client mods'
-                    : 'Hides client-only mods'}
-                </div>
-              </div>
-              <SpringToggle
-                checked={filters.serverOnly}
-                onChange={() => onChange({ serverOnly: !filters.serverOnly })}
-              />
-            </div>
-          )}
-
-        {/* TARGET SERVER */}
-        <div className="space-y-1.5">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Target Server
-          </div>
-          <CustomSelect
-            value={filters.targetServerId}
-            onChange={(v) => onChange({ targetServerId: v })}
-            ariaLabel="Target server"
-            options={[
-              { value: '', label: 'Browse All (no target)' },
-              ...servers.map((s) => ({
-                value: s.id,
-                label: `${s.name} (${s.loader} ${s.mc_version})`,
-              })),
-            ]}
-            className="w-full px-2.5 py-2 rounded-lg text-xs"
-          />
-        </div>
-
-        {/* GAME VERSION */}
-        <div className="space-y-1.5">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Game Version
-          </div>
-          <CustomSelect
-            value={
-              targetServer && filters.contentType !== 'modpack'
-                ? targetServer.mc_version
-                : filters.mcVersion
-            }
-            disabled={Boolean(targetServer && filters.contentType !== 'modpack')}
-            onChange={(v) => onChange({ mcVersion: v })}
-            mono
-            ariaLabel="Game version"
-            options={[
-              { value: '', label: 'Any Version' },
-              ...MC_VERSION_CHOICES.filter(Boolean).map((v) => ({ value: v, label: v })),
-            ]}
-            className="w-full px-2.5 py-2 rounded-lg text-xs"
-          />
-        </div>
-
-        {/* MOD LOADERS (not needed for loader-agnostic Datapacks & Worlds) */}
-        {filters.contentType !== 'datapack' && filters.contentType !== 'world' && (
-          <div className="space-y-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Mod Loaders
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {LOADER_CHOICES.map((ldr) => {
-                const effLoader =
-                  targetServer && filters.contentType !== 'modpack'
-                    ? targetServer.loader
-                    : filters.loader;
-                const active = effLoader === ldr.id;
-                return (
-                  <button
-                    key={ldr.id}
-                    type="button"
-                    disabled={Boolean(targetServer && filters.contentType !== 'modpack')}
-                    onClick={() => onChange({ loader: active ? '' : ldr.id })}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition text-left cursor-pointer disabled:opacity-60 ${
-                      active
-                        ? 'accent-pill'
-                        : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {ldr.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* CATEGORIES */}
-        {filters.source === 'modrinth' && (
-          <div className="space-y-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Categories
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {CATEGORY_CHOICES.map((cat) => {
-                const active = filters.categories.includes(cat);
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => toggleCategory(cat)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium capitalize border transition cursor-pointer ${
-                      active
-                        ? 'accent-pill'
-                        : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    </aside>
-  );
-}
-
 interface ContentHubViewProps {
   filters: ContentHubFilterState;
   servers: ServerRecord[];
@@ -358,6 +103,7 @@ export function ContentHubView({
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('downloads');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
 
   const PAGE_SIZE = 24;
   const [hits, setHits] = useState<BrowseHit[]>([]);
@@ -416,6 +162,22 @@ export function ContentHubView({
       ? targetServer.mc_version
       : filters.mcVersion;
 
+  const activeExtraFilterCount =
+    (filters.loader ? 1 : 0) +
+    (filters.mcVersion ? 1 : 0) +
+    filters.categories.length;
+
+  const toggleCategory = (cat: string) => {
+    const next = filters.categories.includes(cat)
+      ? filters.categories.filter((c) => c !== cat)
+      : [...filters.categories, cat];
+    onChangeFilters({ categories: next });
+  };
+
+  const resetFilters = () => {
+    onChangeFilters({ loader: '', mcVersion: '', categories: [] });
+  };
+
   const fetchPage = useCallback(
     async (offsetVal: number, append: boolean) => {
       const seq = ++reqSeqRef.current;
@@ -450,7 +212,6 @@ export function ContentHubView({
                 offset: offsetVal,
               });
 
-        // Ignore stale responses if the user switched filters/search mid-flight
         if (seq !== reqSeqRef.current) return;
 
         const rawCount = typeof res.raw_count === 'number' ? res.raw_count : res.hits.length;
@@ -520,7 +281,7 @@ export function ContentHubView({
       return;
     }
     if (!targetServer) {
-      onNotify('Pick a Target Server in the right Filters panel first.', 'error');
+      onNotify('Select a Target Server in the toolbar above first.', 'error');
       return;
     }
     setInstallingId(hit.id);
@@ -610,26 +371,322 @@ export function ContentHubView({
 
   return (
     <div ref={topAnchorRef} className="space-y-5">
-      {/* Header */}
-      <div>
-        <h1 className="font-display text-2xl font-bold text-[var(--text-primary)] tracking-tight">
-          Content Hub
-        </h1>
-        <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-          Find and install modpacks, server mods, plugins, datapacks, and worlds from Modrinth &amp; CurseForge
-        </p>
+      {/* Header + Source Switcher */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+            Discover Content
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
+            Search and install modpacks, server mods, plugins, datapacks, and worlds from Modrinth &amp; CurseForge.
+          </p>
+        </div>
+
+        {/* Source Segmented Toggle */}
+        <div
+          role="group"
+          aria-label="Content catalog source"
+          className="inline-flex p-1 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)]"
+        >
+          <button
+            type="button"
+            aria-pressed={filters.source === 'modrinth'}
+            onClick={() => onChangeFilters({ source: 'modrinth' })}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              filters.source === 'modrinth'
+                ? 'accent-pill'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            Modrinth
+          </button>
+          <button
+            type="button"
+            aria-pressed={filters.source === 'curseforge'}
+            onClick={() => onChangeFilters({ source: 'curseforge' })}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              filters.source === 'curseforge'
+                ? 'accent-pill'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            CurseForge
+          </button>
+        </div>
       </div>
 
-      {/* Full-width Search Bar */}
-      <div className="relative">
-        <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-4 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search modpacks, mods, plugins, datapacks, worlds..."
-          className="input-field w-full pl-11 pr-4 py-3 rounded-xl text-sm"
-        />
+      {/* Horizontal Studio Filter & Search Command Bar */}
+      <div className="surface rounded-2xl p-4 space-y-3.5">
+        {/* Row 1: Content Type Tabs + Target Server + Server-Safe Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Content category"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {(
+              [
+                { id: 'modpack', label: 'Modpacks' },
+                { id: 'mod', label: 'Mods' },
+                { id: 'plugin', label: 'Plugins' },
+                { id: 'datapack', label: 'Datapacks' },
+                { id: 'world', label: 'Worlds' },
+              ] as const
+            ).map((ct) => {
+              const active = filters.contentType === ct.id;
+              return (
+                <button
+                  key={ct.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onChangeFilters({ contentType: ct.id })}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                    active
+                      ? 'accent-pill'
+                      : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {ct.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="min-w-[210px]">
+              <CustomSelect
+                value={filters.targetServerId}
+                onChange={(v) => onChangeFilters({ targetServerId: v })}
+                ariaLabel="Target server"
+                options={[
+                  { value: '', label: 'Target: Browse All' },
+                  ...servers.map((s) => ({
+                    value: s.id,
+                    label: `${s.name} (${s.loader} ${s.mc_version})`,
+                  })),
+                ]}
+                className="w-full px-3 py-1.5 rounded-lg text-xs"
+              />
+            </div>
+
+            {filters.source === 'modrinth' &&
+              (filters.contentType === 'mod' || filters.contentType === 'modpack') && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-chip)] border border-[var(--border-subtle)] flex items-center gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-[var(--text-primary)]">
+                    Server-safe only
+                  </span>
+                  <SpringToggle
+                    checked={filters.serverOnly}
+                    onChange={() => onChangeFilters({ serverOnly: !filters.serverOnly })}
+                  />
+                </div>
+              )}
+          </div>
+        </div>
+
+        {/* Row 2: Search Input + Expandable Filters Button + Sort + View Mode */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search
+              className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <label htmlFor="hub-search-input" className="visually-hidden">
+              Search modpacks, mods, plugins, datapacks, and worlds
+            </label>
+            <input
+              id="hub-search-input"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Search ${typeTitle.toLowerCase()}s on ${
+                filters.source === 'modrinth' ? 'Modrinth' : 'CurseForge'
+              }...`}
+              className="input-field w-full pl-10 pr-4 py-2 rounded-xl text-xs sm:text-sm"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMoreFiltersOpen((v) => !v)}
+            aria-expanded={moreFiltersOpen}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+              moreFiltersOpen || activeExtraFilterCount > 0
+                ? 'accent-pill'
+                : 'btn-secondary'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Filters</span>
+            {activeExtraFilterCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-black/25">
+                {activeExtraFilterCount}
+              </span>
+            )}
+          </button>
+
+          <CustomSelect
+            value={sort}
+            onChange={setSort}
+            disabled={filters.source === 'curseforge'}
+            ariaLabel="Sort results"
+            options={[
+              { value: 'downloads', label: 'Most Downloaded' },
+              { value: 'relevance', label: 'Relevance' },
+              { value: 'updated', label: 'Recently Updated' },
+              { value: 'newest', label: 'Newest' },
+            ]}
+            className="px-3 py-2 rounded-xl text-xs min-w-[148px]"
+          />
+
+          <div
+            role="group"
+            aria-label="Results layout"
+            className="inline-flex p-0.5 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)]"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              aria-label="Grid view"
+              aria-pressed={viewMode === 'grid'}
+              className={`p-2 rounded-lg cursor-pointer ${
+                viewMode === 'grid'
+                  ? 'accent-pill'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-label="List view"
+              aria-pressed={viewMode === 'list'}
+              className={`p-2 rounded-lg cursor-pointer ${
+                viewMode === 'list'
+                  ? 'accent-pill'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Extra Filters Strip (Compositor-only opacity + transform for smooth 60fps) */}
+        <AnimatePresence initial={false}>
+          {moreFiltersOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="isolate"
+            >
+              <div className="pt-3.5 border-t border-[var(--border-subtle)] space-y-3.5">
+                <div className="flex flex-wrap items-end gap-4">
+                  {/* Game Version */}
+                  <div className="space-y-1 min-w-[160px]">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Game Version
+                    </div>
+                    <CustomSelect
+                      value={
+                        targetServer && filters.contentType !== 'modpack'
+                          ? targetServer.mc_version
+                          : filters.mcVersion
+                      }
+                      disabled={Boolean(targetServer && filters.contentType !== 'modpack')}
+                      onChange={(v) => onChangeFilters({ mcVersion: v })}
+                      mono
+                      ariaLabel="Game version"
+                      options={[
+                        { value: '', label: 'Any Version' },
+                        ...MC_VERSION_CHOICES.filter(Boolean).map((v) => ({ value: v, label: v })),
+                      ]}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-xs"
+                    />
+                  </div>
+
+                  {/* Mod Loaders */}
+                  {!isWorldOrDatapack && (
+                    <div className="space-y-1">
+                      <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                        Mod Loader
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {LOADER_CHOICES.map((ldr) => {
+                          const effLoader =
+                            targetServer && filters.contentType !== 'modpack'
+                              ? targetServer.loader
+                              : filters.loader;
+                          const active = effLoader === ldr.id;
+                          return (
+                            <button
+                              key={ldr.id}
+                              type="button"
+                              disabled={Boolean(targetServer && filters.contentType !== 'modpack')}
+                              onClick={() => onChangeFilters({ loader: active ? '' : ldr.id })}
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer disabled:opacity-60 ${
+                                active
+                                  ? 'accent-pill'
+                                  : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {ldr.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {activeExtraFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={resetFilters}
+                      className="ml-auto inline-flex items-center gap-1 text-xs font-semibold accent-text hover:underline cursor-pointer"
+                    >
+                      <Filter className="w-3 h-3" aria-hidden="true" />
+                      <span>Reset filters</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Categories */}
+                {filters.source === 'modrinth' && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      Categories
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CATEGORY_CHOICES.map((cat) => {
+                        const active = filters.categories.includes(cat);
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => toggleCategory(cat)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-medium capitalize border transition cursor-pointer ${
+                              active
+                                ? 'accent-pill'
+                                : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {filters.contentType === 'world' && filters.source === 'modrinth' && (
@@ -641,7 +698,7 @@ export function ContentHubView({
             <button
               type="button"
               onClick={() => onChangeFilters({ source: 'curseforge' })}
-              className="text-[11px] font-semibold accent-text hover:underline cursor-pointer shrink-0"
+              className="text-xs font-semibold accent-text hover:underline cursor-pointer shrink-0"
             >
               Switch to CurseForge Worlds
             </button>
@@ -649,168 +706,96 @@ export function ContentHubView({
         </div>
       )}
 
-      {/* Compact inline mobile/tablet filters when right panel is hidden (<xl) */}
-      <div className="xl:hidden flex flex-wrap items-center gap-2">
-        {(['modpack', 'mod', 'plugin', 'datapack', 'world'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => onChangeFilters({ contentType: t })}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize border cursor-pointer ${
-              filters.contentType === t
-                ? 'accent-pill'
-                : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
-            }`}
-          >
-            {t}s
-          </button>
-        ))}
-        {(filters.contentType === 'mod' || filters.contentType === 'modpack') && (
-          <button
-            type="button"
-            onClick={() => onChangeFilters({ serverOnly: !filters.serverOnly })}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
-              filters.serverOnly
-                ? 'bg-[#22c55e]/15 text-[#4ade80] border-[#22c55e]/30'
-                : 'bg-[var(--bg-chip)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
-            }`}
-          >
-            Server-safe only
-          </button>
-        )}
-      </div>
-
-      {/* Results Count + Sort + View Toggle Bar (Matches Image 1!) */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-bold text-[var(--text-primary)]">{typeTitle}</span>
+      {/* Results Summary Line */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="font-bold text-[var(--text-primary)]">{typeTitle}s</span>
           <span className="text-[var(--text-muted)] font-mono">
             ({totalHits.toLocaleString()} results)
           </span>
           {targetServer && filters.contentType !== 'modpack' && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full accent-pill text-[11px] font-medium">
-              <Server className="w-3 h-3" />
+              <Server className="w-3 h-3" aria-hidden="true" />
               {targetServer.name}
             </span>
           )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <CustomSelect
-            value={sort}
-            onChange={setSort}
-            disabled={filters.source === 'curseforge'}
-            ariaLabel="Sort results"
-            options={[
-              { value: 'downloads', label: '↓ Downloads' },
-              { value: 'relevance', label: 'Relevance' },
-              { value: 'updated', label: 'Recently Updated' },
-              { value: 'newest', label: 'Newest' },
-            ]}
-            className="px-3 py-1.5 rounded-lg text-xs min-w-[148px]"
-          />
-
-          <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-chip)] border border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => setViewMode('grid')}
-              className={`p-1.5 rounded-md cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'accent-pill'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              className={`p-1.5 rounded-md cursor-pointer ${
-                viewMode === 'list'
-                  ? 'accent-pill'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-            </button>
-          </div>
         </div>
       </div>
 
       {/* CurseForge Notice / Error */}
       {filters.source === 'curseforge' && !curseforgeConfigured && (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
+        <div className="p-4 rounded-xl bg-amber-500/12 border border-amber-500/35 flex items-center justify-between gap-3">
           <div className="text-xs text-[var(--text-primary)]">
             <strong>CurseForge API key needed</strong> for live CurseForge browsing. Add your free key in Settings, or use Modrinth with no key required.
           </div>
           <button
             type="button"
             onClick={onOpenSettings}
-            className="btn-secondary px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer"
+            className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer"
           >
-            Settings
+            <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Settings</span>
           </button>
         </div>
       )}
 
       {error && !(filters.source === 'curseforge' && !curseforgeConfigured) && (
-        <div className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/30 text-xs text-rose-300">
+        <div role="alert" className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/35 text-xs text-rose-200">
           {error}
         </div>
       )}
 
       {/* Results Grid or List */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[0, 1, 2, 3, 4, 5].map((n) => (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
             <div key={n} className="h-[248px] rounded-xl surface animate-pulse" />
           ))}
         </div>
       ) : hits.length === 0 ? (
         <div className="surface rounded-2xl py-16 text-center">
-          <Box className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-2" />
+          <Box className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-2" aria-hidden="true" />
           <p className="text-sm font-semibold text-[var(--text-primary)]">No results found</p>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            Try clearing a category or version filter on the right.
+            Try adjusting your search query or resetting active filters.
           </p>
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
           {hits.map((hit, idx) => (
-            <motion.div
+            <motion.article
               key={`${hit.source}-${hit.id}`}
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.2, delay: Math.min(idx * 0.02, 0.25) }}
+              transition={{ duration: 0.18, delay: Math.min(idx * 0.015, 0.2) }}
               className="surface-interactive rounded-xl overflow-hidden flex flex-col justify-between group"
             >
               <div>
-                {/* 16:9 Gallery Banner or Dot-Matrix Pattern */}
-                <div className="relative h-[120px] w-full overflow-hidden dot-matrix-bg">
+                {/* Gallery Banner or Original Architectural Mesh */}
+                <div className="relative h-[120px] w-full overflow-hidden studio-mesh-bg">
                   {hit.banner_url && (
                     <img
                       src={hit.banner_url}
-                      alt={hit.title}
+                      alt={`${hit.title} preview`}
                       loading="lazy"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                  <div className="absolute inset-0 eased-scrim-bottom" />
 
-                  {/* Source badge top-right */}
                   <a
                     href={hit.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
+                    aria-label={`Open ${hit.title} on ${hit.source}`}
                     title={`Open on ${hit.source}`}
-                    className={`absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-black/70 backdrop-blur border border-white/15 flex items-center justify-center text-[10px] font-bold hover:scale-110 transition ${
+                    className={`absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-black/75 border border-white/20 flex items-center justify-center text-[10px] font-bold hover:scale-110 transition ${
                       hit.source === 'modrinth' ? 'text-[#1bd96a]' : 'text-[#f97316]'
                     }`}
                   >
                     {hit.source === 'modrinth' ? 'M' : 'CF'}
                   </a>
 
-                  {/* Overlapping Project Icon bottom-left */}
                   {hit.icon_url ? (
                     <img
                       src={hit.icon_url}
@@ -820,11 +805,10 @@ export function ContentHubView({
                     />
                   ) : (
                     <div className="absolute bottom-2.5 left-3 w-11 h-11 rounded-lg border border-white/15 bg-black/70 flex items-center justify-center text-[var(--text-muted)]">
-                      <Package className="w-5 h-5" />
+                      <Package className="w-5 h-5" aria-hidden="true" />
                     </div>
                   )}
 
-                  {/* Side badge overlay on mods & modpacks */}
                   {(filters.contentType === 'mod' || filters.contentType === 'modpack') &&
                     hit.environment && (
                       <div className="absolute bottom-2.5 right-2.5">
@@ -833,27 +817,27 @@ export function ContentHubView({
                     )}
                 </div>
 
-                {/* Card Text Body */}
+                {/* Card Body */}
                 <div className="px-3.5 pt-3 pb-2">
                   <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="text-[13px] font-bold text-[var(--text-primary)] truncate">
+                    <h2 className="text-[13px] font-bold text-[var(--text-primary)] truncate">
                       {hit.title}
-                    </h3>
+                    </h2>
                     <span className="inline-flex items-center gap-0.5 text-[11px] font-mono text-[var(--text-muted)] shrink-0">
-                      <Download className="w-2.5 h-2.5" />
+                      <Download className="w-2.5 h-2.5" aria-hidden="true" />
                       {formatCompactNumber(hit.downloads)}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed min-h-[32px]">
+                  <p className="mt-1 text-[11.5px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed min-h-[34px]">
                     {hit.description}
                   </p>
                 </div>
               </div>
 
-              {/* Footer: Author + Solid Accent Install Button */}
+              {/* Footer */}
               <div className="px-3.5 pb-3.5 pt-2 flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] truncate">
-                  <User className="w-3 h-3 shrink-0" />
+                  <User className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span className="truncate">{hit.author || 'Unknown'}</span>
                 </span>
 
@@ -862,28 +846,30 @@ export function ContentHubView({
                     <button
                       type="button"
                       onClick={() => openVersionsModal(hit)}
+                      aria-label={`Choose version for ${hit.title}`}
                       title="Pick version"
                       className="btn-secondary p-1.5 rounded-lg cursor-pointer"
                     >
-                      <Layers className="w-3.5 h-3.5" />
+                      <Layers className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   )}
                   <button
                     type="button"
                     disabled={installingId === hit.id}
                     onClick={() => handleInstallAction(hit)}
+                    aria-label={`Install ${hit.title}`}
                     className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
                   >
                     {installingId === hit.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
                     )}
                     <span>Install</span>
                   </button>
                 </div>
               </div>
-            </motion.div>
+            </motion.article>
           ))}
         </div>
       ) : (
@@ -898,11 +884,12 @@ export function ContentHubView({
                   <img
                     src={hit.icon_url}
                     alt=""
+                    loading="lazy"
                     className="w-10 h-10 rounded-lg object-cover border border-[var(--border-subtle)] shrink-0"
                   />
                 ) : (
                   <div className="w-10 h-10 rounded-lg bg-[var(--bg-chip)] flex items-center justify-center shrink-0">
-                    <Package className="w-4 h-4 text-[var(--text-muted)]" />
+                    <Package className="w-4 h-4 text-[var(--text-muted)]" aria-hidden="true" />
                   </div>
                 )}
                 <div className="min-w-0">
@@ -916,10 +903,11 @@ export function ContentHubView({
                     <a
                       href={hit.url}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
+                      aria-label={`Open ${hit.title} externally`}
                       className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
-                      <ExternalLink className="w-3 h-3" />
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
                     </a>
                   </div>
                   <p className="text-xs text-[var(--text-secondary)] truncate">{hit.description}</p>
@@ -933,9 +921,10 @@ export function ContentHubView({
                   type="button"
                   disabled={installingId === hit.id}
                   onClick={() => handleInstallAction(hit)}
+                  aria-label={`Install ${hit.title}`}
                   className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Install</span>
                 </button>
               </div>
@@ -944,7 +933,7 @@ export function ContentHubView({
         </div>
       )}
 
-      {/* Load More Pagination Bar (Modpacks, Mods, and Plugins) */}
+      {/* Load More Pagination Bar */}
       {!loading && hits.length > 0 && (
         <div className="pt-2 pb-4 flex flex-col items-center gap-3">
           <div className="text-xs font-mono text-[var(--text-muted)]">
@@ -962,18 +951,18 @@ export function ContentHubView({
               >
                 {loadingMore ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                     <span>Loading more {typeTitle.toLowerCase()}s...</span>
                   </>
                 ) : (
                   <>
-                    <ChevronDown className="w-4 h-4" />
+                    <ChevronDown className="w-4 h-4" aria-hidden="true" />
                     <span>Load More {typeTitle}s</span>
                   </>
                 )}
               </button>
             ) : (
-              <span className="px-3.5 py-1.5 rounded-full text-[11px] font-medium bg-[var(--bg-chip)] text-[var(--text-muted)] border border-[var(--border-subtle)]">
+              <span className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[var(--bg-chip)] text-[var(--text-muted)] border border-[var(--border-subtle)]">
                 All matching {typeTitle.toLowerCase()}s loaded
               </span>
             )}
@@ -984,7 +973,7 @@ export function ContentHubView({
                 onClick={() => topAnchorRef.current?.scrollIntoView({ behavior: 'smooth' })}
                 className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
               >
-                <ArrowUp className="w-3.5 h-3.5" />
+                <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Back to top</span>
               </button>
             )}
@@ -997,14 +986,15 @@ export function ContentHubView({
         open={Boolean(versionTarget)}
         onClose={() => setVersionTarget(null)}
         maxWidth="max-w-lg"
+        ariaLabelledBy="version-picker-title"
       >
         {versionTarget && (
           <div className="flex flex-col max-h-[80vh] overflow-hidden">
             <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
               <div>
-                <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+                <h1 id="version-picker-title" className="font-display text-sm font-bold text-[var(--text-primary)]">
                   {versionTarget.title}
-                </h3>
+                </h1>
                 <p className="text-xs text-[var(--text-secondary)]">
                   {targetServer ? `Installing into ${targetServer.name}` : 'Select a target server first'}
                 </p>
@@ -1012,15 +1002,16 @@ export function ContentHubView({
               <button
                 type="button"
                 onClick={() => setVersionTarget(null)}
+                aria-label="Close version picker"
                 className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)]">
               {loadingVers ? (
                 <div className="py-10 flex justify-center text-[var(--text-secondary)] text-xs">
-                  <Loader2 className="w-4 h-4 animate-spin mr-2 accent-text" /> Loading versions...
+                  <Loader2 className="w-4 h-4 animate-spin mr-2 accent-text" aria-hidden="true" /> Loading versions...
                 </div>
               ) : versionList.length === 0 ? (
                 <div className="py-10 text-center text-xs text-[var(--text-muted)]">
@@ -1054,14 +1045,19 @@ export function ContentHubView({
       </ModalShell>
 
       {/* Create Modpack Server Dialog */}
-      <ModalShell open={Boolean(packTarget)} onClose={() => setPackTarget(null)} maxWidth="max-w-md">
+      <ModalShell
+        open={Boolean(packTarget)}
+        onClose={() => setPackTarget(null)}
+        maxWidth="max-w-md"
+        ariaLabelledBy="install-modpack-title"
+      >
         {packTarget && (
           <form onSubmit={handleCreatePackServer} className="p-6 space-y-4">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
+                <h1 id="install-modpack-title" className="font-display text-base font-bold text-[var(--text-primary)]">
                   Install Modpack Server
-                </h3>
+                </h1>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                   Creates a dedicated server for{' '}
                   <strong className="text-[var(--text-primary)]">{packTarget.title}</strong> with its matching loader.
@@ -1070,15 +1066,19 @@ export function ContentHubView({
               <button
                 type="button"
                 onClick={() => setPackTarget(null)}
+                aria-label="Close install modpack dialog"
                 className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             <div>
-              <label className="block text-xs text-[var(--text-secondary)] mb-1">Server Name</label>
+              <label htmlFor="pack-server-name" className="block text-xs text-[var(--text-secondary)] mb-1">
+                Server Name
+              </label>
               <input
+                id="pack-server-name"
                 type="text"
                 required
                 value={packServerName}
@@ -1089,13 +1089,14 @@ export function ContentHubView({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="flex justify-between text-xs text-[var(--text-secondary)] mb-1">
+                <label htmlFor="pack-max-ram" className="flex justify-between text-xs text-[var(--text-secondary)] mb-1">
                   <span>Max RAM</span>
                   <span className="font-mono text-[var(--text-primary)]">
                     {(packMaxRam / 1024).toFixed(1)} GB
                   </span>
                 </label>
                 <input
+                  id="pack-max-ram"
                   type="range"
                   min={2048}
                   max={16384}
@@ -1106,8 +1107,11 @@ export function ContentHubView({
                 />
               </div>
               <div>
-                <label className="block text-xs text-[var(--text-secondary)] mb-1">Port</label>
+                <label htmlFor="pack-port" className="block text-xs text-[var(--text-secondary)] mb-1">
+                  Port
+                </label>
                 <input
+                  id="pack-port"
                   type="number"
                   min={1024}
                   max={65535}
@@ -1119,7 +1123,7 @@ export function ContentHubView({
             </div>
 
             {packTarget.environment === 'client_only' && (
-              <div className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/35 text-xs text-rose-200 leading-relaxed">
+              <div role="alert" className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/35 text-xs text-rose-200 leading-relaxed">
                 <strong className="block text-rose-300">Client-only modpack detected</strong>
                 This pack is marked client-only on Modrinth (e.g. FPS/shader pack). Most or all of its mods will be skipped on a dedicated server.
               </div>
@@ -1153,7 +1157,7 @@ export function ContentHubView({
                 disabled={creatingPack}
                 className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
               >
-                {creatingPack && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {creatingPack && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
                 <span>Create Server</span>
               </button>
             </div>

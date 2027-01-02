@@ -278,7 +278,7 @@ async def analyze_client_pack(
         "",
     ]
     if included_mods:
-        lines.append("**Install these client mods (or import the `.mrpack` in Modrinth App / Prism / SKlauncher):**")
+        lines.append("**Install these client mods (or import the `.mrpack` in Modrinth App / Prism Launcher):**")
         for im in included_mods:
             lines.append(f"- {im['name']} ({im['version_number']}): {im['project_url']}")
     else:

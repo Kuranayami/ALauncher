@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Bell, Check, Eye, EyeOff, Loader2, Palette, Save, Send } from 'lucide-react';
+import { Bell, Check, ExternalLink, Eye, EyeOff, Globe, Loader2, Palette, Save, Scale, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { THEMES, type ThemeId } from '../themes';
@@ -13,6 +13,7 @@ interface SettingsViewProps {
   theme: ThemeId;
   onChangeTheme: (theme: ThemeId) => void;
   onSettingsSaved: (s: GlobalSettings) => void;
+  onOpenLegal?: () => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
@@ -22,6 +23,7 @@ export function SettingsView({
   theme,
   onChangeTheme,
   onSettingsSaved,
+  onOpenLegal,
   onNotify,
 }: SettingsViewProps) {
   const [cfKey, setCfKey] = useState('');
@@ -44,6 +46,9 @@ export function SettingsView({
   );
   const [autoEula, setAutoEula] = useState(settings?.auto_accept_eula ?? true);
   const [autoJava, setAutoJava] = useState(settings?.auto_download_java ?? true);
+  const [publicDirectoryUrl, setPublicDirectoryUrl] = useState(
+    settings?.public_directory_url || ''
+  );
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -62,6 +67,7 @@ export function SettingsView({
     setDefaultPreset(settings.default_jvm_preset);
     setAutoEula(settings.auto_accept_eula);
     setAutoJava(settings.auto_download_java);
+    setPublicDirectoryUrl(settings.public_directory_url || '');
   }, [settings]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -84,6 +90,7 @@ export function SettingsView({
         auto_accept_eula: autoEula,
         auto_download_java: autoJava,
         theme,
+        public_directory_url: publicDirectoryUrl.trim(),
       });
       setCfKey('');
       setClearCfKey(false);
@@ -293,9 +300,10 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => setShowDiscord((v) => !v)}
+            aria-label={showDiscord ? 'Hide Discord webhook URL' : 'Show Discord webhook URL'}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            {showDiscord ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {showDiscord ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
           </button>
         </div>
 
@@ -317,6 +325,37 @@ export function SettingsView({
               <SpringToggle checked={opt.val} onChange={() => opt.set(!opt.val)} />
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Public Server Directory Registry (Cloudflare Worker) */}
+      <div className="surface rounded-2xl p-5 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl accent-pill">
+            <Globe className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
+              Public Server Directory URL (Cloudflare Worker)
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Paste your deployed free Cloudflare Worker URL (<code className="font-mono">directory-worker/</code>) so all ALauncher users and{' '}
+              <strong className="text-[var(--text-primary)]">kuralauncher.ai.studio</strong> share the same live Public Servers list.
+            </p>
+          </div>
+        </div>
+        <div>
+          <label htmlFor="public-directory-url" className="visually-hidden">
+            Public Server Directory URL
+          </label>
+          <input
+            id="public-directory-url"
+            type="url"
+            value={publicDirectoryUrl}
+            onChange={(e) => setPublicDirectoryUrl(e.target.value)}
+            placeholder="https://alauncher-public-directory.your-subdomain.workers.dev"
+            className="input-field w-full px-3.5 py-2.5 rounded-xl text-xs font-mono"
+          />
         </div>
       </div>
 
@@ -367,9 +406,10 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => setShowKey((v) => !v)}
+            aria-label={showKey ? 'Hide CurseForge API key' : 'Show CurseForge API key'}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {showKey ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
           </button>
         </div>
         {clearCfKey && (
@@ -382,7 +422,7 @@ export function SettingsView({
           <a
             href="https://console.curseforge.com/"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="accent-text underline"
           >
             console.curseforge.com
@@ -509,6 +549,38 @@ export function SettingsView({
           </div>
         </div>
       )}
+
+      <div className="surface rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
+            Legal, Privacy &amp; Official Website
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            &copy; Kuranayami &middot; All rights reserved &middot; Not an official Minecraft product.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="https://kuralauncher.ai.studio/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold"
+          >
+            <span>kuralauncher.ai.studio</span>
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </a>
+          {onOpenLegal && (
+            <button
+              type="button"
+              onClick={onOpenLegal}
+              className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+            >
+              <Scale className="w-3.5 h-3.5 accent-text" aria-hidden="true" />
+              <span>Privacy, Terms &amp; Disclaimers</span>
+            </button>
+          )}
+        </div>
+      </div>
     </form>
   );
 }
