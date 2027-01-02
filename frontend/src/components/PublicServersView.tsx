@@ -10,6 +10,7 @@ import {
   Layers,
   Loader2,
   Lock,
+  Network,
   Package,
   Play,
   Radio,
@@ -33,6 +34,10 @@ import type {
 } from '../types';
 import { EngineEmblem } from './EngineArt';
 import { ModalShell } from './ModalShell';
+import {
+  TailscaleJoinWizardModal,
+  type TailscaleJoinTarget,
+} from './TailscaleJoinWizardModal';
 
 interface PublicServersViewProps {
   servers: ServerRecord[];
@@ -76,6 +81,7 @@ export function PublicServersView({
 
   // Join Server modal state
   const [joinTarget, setJoinTarget] = useState<PublicServerListing | null>(null);
+  const [tsWizardTarget, setTsWizardTarget] = useState<TailscaleJoinTarget | null>(null);
   const [joiningSk, setJoiningSk] = useState(false);
   const [downloadingPack, setDownloadingPack] = useState(false);
   const [copiedAddr, setCopiedAddr] = useState<string | null>(null);
@@ -588,23 +594,72 @@ export function PublicServersView({
                       )}
                     </div>
 
-                    {/* Public playit.gg Address Row */}
-                    <div className="px-3 py-2 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] flex items-center justify-between gap-2">
-                      <code className="text-xs font-mono text-[var(--text-primary)] truncate">
-                        {srv.address}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyAddress(srv.address)}
-                        aria-label={`Copy server address ${srv.address}`}
-                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1 rounded-md cursor-pointer shrink-0"
-                      >
-                        {isCopied ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                        )}
-                      </button>
+                    {/* Player-Facing Addresses: Show playit.gg when enabled, Tailscale separately when enabled */}
+                    <div className="space-y-1.5">
+                      {(srv.playit_enabled ?? true) && (srv.playit_address || srv.address) && (
+                        <div className="px-3 py-2 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                            <code className="text-xs font-mono text-[var(--text-primary)] truncate">
+                              {srv.playit_address || srv.address}
+                            </code>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAddress(srv.playit_address || srv.address)}
+                            aria-label={`Copy playit.gg address ${srv.playit_address || srv.address}`}
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1 rounded-md cursor-pointer shrink-0"
+                          >
+                            {isCopied ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      )}
+
+                      {srv.tailscale_enabled && (
+                        <div className="px-3 py-2 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 min-w-0">
+                            <Network className="w-3.5 h-3.5 accent-text shrink-0" aria-hidden="true" />
+                            <code className="text-xs font-mono text-[var(--text-primary)] truncate">
+                              {srv.tailscale_address || 'Tailscale (.ts.net)'}
+                            </code>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const localMatch = servers.find((s) => s.id === srv.local_server_id);
+                              const portVal =
+                                localMatch?.port ||
+                                Number((srv.tailscale_address || '').split(':')[1]) ||
+                                25565;
+                              setTsWizardTarget({
+                                serverId: srv.local_server_id || srv.id,
+                                serverName: srv.name,
+                                port: portVal,
+                                playitEnabled: srv.playit_enabled ?? true,
+                                playitAddress: srv.playit_address || srv.address,
+                                tailscaleDomain:
+                                  srv.tailscale_domain ||
+                                  (srv.tailscale_address || '').split(':')[0] ||
+                                  '',
+                                tailscaleAddress: srv.tailscale_address || '',
+                                hasInvite: Boolean(
+                                  localMatch?.connection_methods?.has_tailscale_invite
+                                ),
+                                invitePossiblyExpired: Boolean(
+                                  localMatch?.connection_methods?.tailscale_invite_possibly_expired
+                                ),
+                              });
+                            }}
+                            className="text-xs font-semibold accent-text hover:underline shrink-0 cursor-pointer"
+                          >
+                            Connect via Tailscale
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -795,6 +850,59 @@ export function PublicServersView({
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {/* Optional Tailscale Route Banner when owner enabled Tailscale (alongside playit.gg or alone!) */}
+              {joinTarget.tailscale_enabled && (
+                <div className="p-4 rounded-2xl bg-[var(--bg-chip)] border border-[var(--border-strong)] flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                      <Network className="w-3.5 h-3.5 accent-text" aria-hidden="true" />
+                      <span>
+                        {(joinTarget.playit_enabled ?? true)
+                          ? 'Optional: Connect via Tailscale (Trusted Players)'
+                          : 'Tailscale Connection (Owner Enabled Tailscale Only)'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      {joinTarget.tailscale_address
+                        ? `MagicDNS: ${joinTarget.tailscale_address} — guided 1-time setup for trusted groups.`
+                        : 'Guided 1-time Tailscale setup for trusted players who want to try for lower ping.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const localMatch = servers.find((s) => s.id === joinTarget.local_server_id);
+                      const portVal =
+                        localMatch?.port ||
+                        Number((joinTarget.tailscale_address || '').split(':')[1]) ||
+                        25565;
+                      const chosen = joinTarget;
+                      setJoinTarget(null);
+                      setTsWizardTarget({
+                        serverId: chosen.local_server_id || chosen.id,
+                        serverName: chosen.name,
+                        port: portVal,
+                        playitEnabled: chosen.playit_enabled ?? true,
+                        playitAddress: chosen.playit_address || chosen.address,
+                        tailscaleDomain:
+                          chosen.tailscale_domain ||
+                          (chosen.tailscale_address || '').split(':')[0] ||
+                          '',
+                        tailscaleAddress: chosen.tailscale_address || '',
+                        hasInvite: Boolean(localMatch?.connection_methods?.has_tailscale_invite),
+                        invitePossiblyExpired: Boolean(
+                          localMatch?.connection_methods?.tailscale_invite_possibly_expired
+                        ),
+                      });
+                    }}
+                    className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer shrink-0"
+                  >
+                    <Network className="w-3.5 h-3.5 accent-text" aria-hidden="true" />
+                    <span>Connect via Tailscale</span>
+                  </button>
+                </div>
+              )}
+
               {/* Option A: SKlauncher 4.0 Automatic Mod + Resource Pack + Server Installer */}
               <div className="p-4 rounded-2xl surface space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -985,6 +1093,18 @@ export function PublicServersView({
           </div>
         )}
       </ModalShell>
+
+      {/* Guided 5-Step Tailscale Join Modal */}
+      <TailscaleJoinWizardModal
+        target={tsWizardTarget}
+        onClose={() => setTsWizardTarget(null)}
+        onSwitchToPlayit={(addr) => {
+          if (addr) handleCopyAddress(addr);
+        }}
+        onServerUpdated={onServerUpdated}
+        onTasksStarted={onTasksStarted}
+        onNotify={onNotify}
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type {
+  AppUpdateInfo,
   BackgroundTask,
   BackupEntry,
   BrowseHit,
@@ -26,6 +27,7 @@ import type {
   ResourcePackConfig,
   ResourcePackInspectResult,
   ServerAutomationConfig,
+  ServerConnectionMethods,
   ServerExportEntry,
   ServerFileEntry,
   ServerInspectResult,
@@ -34,6 +36,9 @@ import type {
   ServerVisibilityResponse,
   SklauncherStatus,
   SystemInfo,
+  TailscaleDiagnoseResult,
+  TailscaleInviteInfo,
+  TailscaleStatus,
   WorldsAndDatapacksState,
 } from './types';
 
@@ -647,6 +652,47 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(url);
   },
+
+  // Per-Server Connection Methods (playit.gg / Tailscale) & Tailscale Manager
+  updateServerConnectionMethods: (
+    id: string,
+    payload: {
+      playit_enabled?: boolean;
+      tailscale_enabled?: boolean;
+      tailscale_domain?: string;
+      tailscale_invite_url?: string;
+      clear_tailscale_invite?: boolean;
+    }
+  ) =>
+    request<{ connection_methods: ServerConnectionMethods; server: ServerRecord }>(
+      `/api/servers/${id}/connection-methods`,
+      { method: 'PUT', body: JSON.stringify(payload) }
+    ),
+  getServerTailscaleInvite: (id: string) =>
+    request<TailscaleInviteInfo>(`/api/servers/${id}/connection-methods/invite`),
+  getTailscaleStatus: () => request<TailscaleStatus>('/api/tailscale/status'),
+  installTailscale: () => request<{ task_id: string }>('/api/tailscale/install', { method: 'POST' }),
+  loginTailscale: () =>
+    request<{
+      logged_in: boolean;
+      auth_url: string;
+      opened_browser: boolean;
+      status: TailscaleStatus;
+    }>('/api/tailscale/login', { method: 'POST' }),
+  openTailscaleInvite: (server_id: string) =>
+    request<{ opened: boolean }>('/api/tailscale/open-invite', {
+      method: 'POST',
+      body: JSON.stringify({ server_id }),
+    }),
+  diagnoseTailscale: (domain: string, port: number) =>
+    request<TailscaleDiagnoseResult>('/api/tailscale/diagnose', {
+      method: 'POST',
+      body: JSON.stringify({ domain, port }),
+    }),
+
+  // 1-Click In-App Self-Updater
+  checkAppUpdate: () => request<AppUpdateInfo>('/api/app/update/check'),
+  applyAppUpdate: () => request<{ task_id: string }>('/api/app/update/apply', { method: 'POST' }),
 };
 
 export function consoleWsUrl(serverId: string): string {

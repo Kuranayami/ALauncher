@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowUpCircle,
   Check,
   Coffee,
   ExternalLink,
@@ -14,9 +15,12 @@ import { THEME_MAP, THEMES, type ThemeId } from '../themes';
 
 interface TopBarProps {
   theme: ThemeId;
+  appVersion?: string;
   pageLabel: string;
   javaCount: number;
   runningCount: number;
+  updateAvailable?: boolean;
+  latestVersion?: string;
   isDesktopApp: boolean;
   isMaximized: boolean;
   isRemoteSession?: boolean;
@@ -26,6 +30,7 @@ interface TopBarProps {
   onChangeTheme: (theme: ThemeId) => void;
   onOpenImport: () => void;
   onOpenJava: () => void;
+  onOpenUpdate?: () => void;
   onOpenWebBrowser: () => void;
   onRequestShutdown: () => void;
   onMinimize: () => void;
@@ -113,9 +118,12 @@ function MaximizeIcon({ restored }: { restored: boolean }) {
 
 export function TopBar({
   theme,
+  appVersion = '1.3.0',
   pageLabel,
   javaCount,
   runningCount,
+  updateAvailable = false,
+  latestVersion,
   isDesktopApp,
   isMaximized,
   isRemoteSession = false,
@@ -125,6 +133,7 @@ export function TopBar({
   onChangeTheme,
   onOpenImport,
   onOpenJava,
+  onOpenUpdate,
   onOpenWebBrowser,
   onRequestShutdown,
   onMinimize,
@@ -198,7 +207,7 @@ export function TopBar({
             ALauncher
           </span>
           <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-[var(--titlebar-pill-bg)] text-[var(--titlebar-text-muted)] border border-[var(--titlebar-pill-border)]">
-            v1.2.0
+            v{appVersion}
           </span>
         </div>
 
@@ -251,6 +260,31 @@ export function TopBar({
           >
             <ExternalLink className="w-3.5 h-3.5 opacity-90" aria-hidden="true" />
             <span className="hidden md:inline">Open Web</span>
+          </button>
+        )}
+
+        {!isRemoteSession && onOpenUpdate && (
+          <button
+            type="button"
+            onClick={onOpenUpdate}
+            aria-label={
+              updateAvailable && latestVersion
+                ? `Update available: ALauncher v${latestVersion}`
+                : 'Check for ALauncher updates'
+            }
+            title={
+              updateAvailable && latestVersion
+                ? `New update available: v${latestVersion} — click to update in 1 click`
+                : 'Check for ALauncher updates'
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 h-[30px] rounded-lg text-xs font-semibold transition cursor-pointer ${
+              updateAvailable ? 'btn-primary' : 'titlebar-pill'
+            }`}
+          >
+            <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">
+              {updateAvailable && latestVersion ? `Update v${latestVersion}` : 'Update'}
+            </span>
           </button>
         )}
 

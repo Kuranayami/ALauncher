@@ -8,7 +8,7 @@
 <p><strong>Host the Minecraft server itself. Leave the setup, mod filtering, and tunnels to ALauncher.</strong></p>
 
 <p>
-  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.2.0-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.2.0" /></a>
+  <a href="https://github.com/Kuranayami/ALauncher/releases"><img src="https://img.shields.io/badge/VERSION-v1.3.0-0ea5e9?style=for-the-badge&logo=github" alt="Version v1.3.0" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-ALL%20RIGHTS%20RESERVED-ef4444?style=for-the-badge" alt="All Rights Reserved" /></a>
   <img src="https://img.shields.io/badge/PLATFORM-WIN%2011%20%C2%B7%20MACOS%20%C2%B7%20LINUX-10b981?style=for-the-badge" alt="Cross-platform" />
   <img src="https://img.shields.io/badge/MODE-DESKTOP%20EXE%20%2B%20WEB%20UI-3b5bfd?style=for-the-badge" alt="Desktop EXE and Web UI" />
@@ -31,6 +31,7 @@
   <img src="https://img.shields.io/badge/Modrinth-1bd96a?style=flat-square&logo=modrinth&logoColor=black" alt="Modrinth" />
   <img src="https://img.shields.io/badge/CurseForge-f16436?style=flat-square&logo=curseforge&logoColor=white" alt="CurseForge" />
   <img src="https://img.shields.io/badge/playit.gg-7c5cff?style=flat-square" alt="playit.gg" />
+  <img src="https://img.shields.io/badge/Tailscale-242424?style=flat-square&logo=tailscale&logoColor=white" alt="Tailscale" />
   <img src="https://img.shields.io/badge/Cloudflare%20Tunnel-f38020?style=flat-square&logo=cloudflare&logoColor=white" alt="Cloudflare Tunnel" />
   <img src="https://img.shields.io/badge/Discord%20Webhooks-5865f2?style=flat-square&logo=discord&logoColor=white" alt="Discord Webhooks" />
 </p>
@@ -80,6 +81,7 @@
 
 ## What's New
 
+- **[v1.3.0: 1-Click In-App Self-Updater & Per-Server playit.gg + Tailscale Dual Connection Mode](CHANGELOG.md)**
 - **[v1.2.0: Original Control Studio Redesign, Public/Private Server Dashboard (playit.gg + Cloudflare Worker), SKlauncher 4.0 Auto-Join & Legal/Privacy/A11y](CHANGELOG.md)**
 - **[v1.1.2: 1-Click Friend Client Pack (`.mrpack`) Export & Server Resource Pack Auto-Prompt (SHA-1)](CHANGELOG.md)**
 - **[v1.1.1: Paper 26.x / Bedrock Player Monitoring Fix & Built-In Server/Player Commands (Creative, Kill, TP, Give, World)](CHANGELOG.md)**

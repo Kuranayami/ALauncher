@@ -66,7 +66,8 @@ FRONTEND_DIST_DIR = BUNDLE_DIR / "frontend" / "dist"
 CONFIG_FILE = DATA_DIR / "config.json"
 SERVERS_INDEX_FILE = DATA_DIR / "servers.json"
 
-USER_AGENT = "ALauncher/1.2.0 (Minecraft Server Launcher; localhost)"
+APP_VERSION = "1.3.0"
+USER_AGENT = f"ALauncher/{APP_VERSION} (Minecraft Server Launcher; localhost)"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "curseforge_api_key": "",

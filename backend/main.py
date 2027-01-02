@@ -20,8 +20,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from .app_updater import apply_app_update, check_for_app_update
 from .automation import automation_manager, get_server_automation
 from .config import (
+    APP_VERSION,
     DATA_DIR,
     EXPORTS_DIR,
     FRONTEND_DIST_DIR,
@@ -121,8 +123,11 @@ from .models import (
     RemoteShareStartRequest,
     ResourcePackConfigRequest,
     ResourcePackInspectRequest,
+    ServerConnectionMethodsRequest,
     ServerVisibilityRequest,
     SettingsUpdateRequest,
+    TailscaleDiagnoseRequest,
+    TailscaleOpenInviteRequest,
     UpdateServerConfigRequest,
     WorldResetRequest,
 )
@@ -136,6 +141,11 @@ from .sklauncher_bridge import (
     build_mrpack_from_listing,
     detect_sklauncher,
     install_server_to_sklauncher,
+)
+from .tailscale_manager import (
+    tailscale_manager,
+    validate_tailscale_domain,
+    validate_tailscale_invite_url,
 )
 from .remote_share import (
     REMOTE_SESSION_COOKIE,
@@ -237,7 +247,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="ALauncher API",
-    version="1.2.0",
+    version="1.3.0",
     description="Local Minecraft Server Launcher supporting Vanilla, Fabric, Forge, NeoForge, Paper, custom mods & modpacks.",
     lifespan=lifespan,
 )
@@ -367,6 +377,33 @@ def _require_server(server_id: str) -> tuple[dict[str, Any], Path]:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+def _format_connection_methods(record: dict[str, Any], port: int) -> dict[str, Any]:
+    raw_cm = record.get("connection_methods")
+    cm = raw_cm if isinstance(raw_cm, dict) else {}
+    playit_enabled = bool(cm.get("playit_enabled", True))
+    tailscale_enabled = bool(cm.get("tailscale_enabled", False))
+    domain = str(cm.get("tailscale_domain") or "").strip().rstrip(".").lower()
+    raw_invite = str(cm.get("tailscale_invite_url") or "").strip()
+    updated_at = str(cm.get("tailscale_invite_updated_at") or "").strip()
+    days_old = 0
+    if updated_at:
+        try:
+            dt = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+            days_old = max(0, int((datetime.now(timezone.utc) - dt).total_seconds() // 86400))
+        except Exception:
+            days_old = 0
+    return {
+        "playit_enabled": playit_enabled,
+        "tailscale_enabled": tailscale_enabled,
+        "tailscale_domain": domain,
+        "tailscale_address": f"{domain}:{port}" if domain else "",
+        "has_tailscale_invite": bool(raw_invite),
+        "tailscale_invite_updated_at": updated_at,
+        "tailscale_invite_days_old": days_old,
+        "tailscale_invite_possibly_expired": bool(raw_invite and days_old >= 30),
+    }
+
+
 def _enrich_server(server_id: str, record: dict[str, Any]) -> dict[str, Any]:
     server_dir = get_server_dir(server_id)
     rt = process_manager.get_status(server_id)
@@ -382,13 +419,18 @@ def _enrich_server(server_id: str, record: dict[str, Any]) -> dict[str, Any]:
         )
     backup_count = len(list_backups(server_dir))
     crossplay = detect_crossplay_state(server_dir, str(record.get("loader") or "vanilla"), record)
-    safe_record = {k: v for k, v in record.items() if k != "public_owner_token"}
+    port_num = int(props.get("server-port", record.get("port", 25565)) or 25565)
+    safe_record = {
+        k: v
+        for k, v in record.items()
+        if k not in ("public_owner_token", "connection_methods")
+    }
     return {
         **safe_record,
         "id": server_id,
         "path": str(server_dir),
         "eula_accepted": eula,
-        "port": int(props.get("server-port", record.get("port", 25565)) or 25565),
+        "port": port_num,
         "motd": props.get("motd", record.get("motd", "")),
         "max_players": int(props.get("max-players", 20) or 20),
         "mod_count": mod_count,
@@ -398,6 +440,7 @@ def _enrich_server(server_id: str, record: dict[str, Any]) -> dict[str, Any]:
         "visibility": str(record.get("visibility") or "private"),
         "public_address": str(record.get("public_address") or ""),
         "public_description": str(record.get("public_description") or ""),
+        "connection_methods": _format_connection_methods(record, port_num),
         "crossplay": crossplay,
         "automation": get_server_automation(record),
         "runtime": rt,
@@ -413,7 +456,7 @@ async def api_health() -> dict[str, Any]:
     return {
         "ok": True,
         "app_name": "ALauncher",
-        "version": "1.2.0",
+        "version": APP_VERSION,
         "packaged": IS_FROZEN,
         "data_dir": str(DATA_DIR.resolve()),
     }
@@ -426,7 +469,7 @@ async def api_system_info() -> dict[str, Any]:
     reg = load_servers_registry()
     return {
         "app_name": "ALauncher",
-        "version": "1.2.0",
+        "version": APP_VERSION,
         "packaged": IS_FROZEN,
         "web_url": "http://127.0.0.1:8765",
         "data_dir": str(DATA_DIR.resolve()),
@@ -2837,6 +2880,190 @@ async def api_download_public_server_mrpack(req: PublicServerJoinRequest):
 
 
 # ---------------------------------------------------------------------------
+# Per-Server Connection Methods (playit.gg / Tailscale) & Tailscale Manager
+# ---------------------------------------------------------------------------
+
+@app.put("/api/servers/{server_id}/connection-methods")
+async def api_update_server_connection_methods(
+    server_id: str, req: ServerConnectionMethodsRequest
+) -> dict[str, Any]:
+    record, _ = _require_server(server_id)
+    cm = dict(record.get("connection_methods") or {})
+    if "playit_enabled" not in cm:
+        cm["playit_enabled"] = True
+    if "tailscale_enabled" not in cm:
+        cm["tailscale_enabled"] = False
+
+    if req.playit_enabled is not None:
+        cm["playit_enabled"] = bool(req.playit_enabled)
+    if req.tailscale_enabled is not None:
+        cm["tailscale_enabled"] = bool(req.tailscale_enabled)
+
+    if req.tailscale_domain is not None:
+        try:
+            cm["tailscale_domain"] = validate_tailscale_domain(req.tailscale_domain)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    if req.clear_tailscale_invite:
+        cm["tailscale_invite_url"] = ""
+        cm["tailscale_invite_updated_at"] = ""
+    elif req.tailscale_invite_url is not None and req.tailscale_invite_url.strip():
+        try:
+            cm["tailscale_invite_url"] = validate_tailscale_invite_url(req.tailscale_invite_url)
+            cm["tailscale_invite_updated_at"] = (
+                datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    record["connection_methods"] = cm
+    upsert_server_record(server_id, record)
+    enriched = _enrich_server(server_id, record)
+    return {"connection_methods": enriched["connection_methods"], "server": enriched}
+
+
+@app.get("/api/servers/{server_id}/connection-methods/invite")
+async def api_get_server_tailscale_invite(server_id: str) -> dict[str, Any]:
+    """Return the server's reusable Tailscale share link only on explicit join/setup request (never logged)."""
+    record, _ = _require_server(server_id)
+    cm = record.get("connection_methods") or {}
+    raw_invite = str(cm.get("tailscale_invite_url") or "").strip()
+    updated_at = str(cm.get("tailscale_invite_updated_at") or "").strip()
+    days_old = 0
+    if updated_at:
+        try:
+            dt = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
+            days_old = max(0, int((datetime.now(timezone.utc) - dt).total_seconds() // 86400))
+        except Exception:
+            days_old = 0
+    return {
+        "has_invite": bool(raw_invite),
+        "invite_url": raw_invite,
+        "updated_at": updated_at,
+        "days_old": days_old,
+        "possibly_expired": bool(raw_invite and days_old >= 30),
+    }
+
+
+@app.get("/api/tailscale/status")
+async def api_tailscale_status() -> dict[str, Any]:
+    return await asyncio.to_thread(tailscale_manager.get_status)
+
+
+@app.post("/api/tailscale/install")
+async def api_tailscale_install() -> dict[str, Any]:
+    async def _job(tid: str) -> dict[str, Any]:
+        def _cb(p: float, m: str) -> None:
+            task_manager.update(tid, progress=p, message=m)
+
+        return await tailscale_manager.install_client(progress_cb=_cb)
+
+    task_id = task_manager.spawn(
+        title="Install Official Tailscale Client",
+        kind="tailscale_install",
+        coro_factory=_job,
+    )
+    return {"task_id": task_id}
+
+
+@app.post("/api/tailscale/login")
+async def api_tailscale_login() -> dict[str, Any]:
+    try:
+        return await tailscale_manager.trigger_browser_login()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not start Tailscale login: {exc}")
+
+
+@app.post("/api/tailscale/open-invite")
+async def api_tailscale_open_invite(req: TailscaleOpenInviteRequest) -> dict[str, Any]:
+    record, _ = _require_server(req.server_id)
+    cm = record.get("connection_methods") or {}
+    raw_invite = str(cm.get("tailscale_invite_url") or "").strip()
+    if not raw_invite:
+        raise HTTPException(
+            status_code=400,
+            detail="This server does not have a Tailscale share link saved yet. Ask the server owner to add a reusable Tailscale invite link.",
+        )
+    try:
+        return await asyncio.to_thread(tailscale_manager.open_share_link, raw_invite)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/tailscale/diagnose")
+async def api_tailscale_diagnose(req: TailscaleDiagnoseRequest) -> dict[str, Any]:
+    try:
+        return await tailscale_manager.diagnose_connection(req.domain, req.port)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+# ---------------------------------------------------------------------------
+# 1-Click In-App Self-Updater (Windows EXE, Linux Bundle & Git Source)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/app/update/check")
+async def api_check_app_update() -> dict[str, Any]:
+    return await check_for_app_update()
+
+
+@app.post("/api/app/update/apply")
+async def api_apply_app_update() -> dict[str, Any]:
+    async def _graceful_restart_exit() -> None:
+        await asyncio.sleep(0.9)
+        try:
+            await automation_manager.stop()
+        except Exception:
+            pass
+        try:
+            await remote_share_manager.stop()
+        except Exception:
+            pass
+        try:
+            await playit_manager.stop()
+        except Exception:
+            pass
+        try:
+            await process_manager.stop_all()
+        except Exception:
+            pass
+        if _external_shutdown_hook is not None:
+            try:
+                _external_shutdown_hook()
+                return
+            except Exception:
+                pass
+        try:
+            signal.raise_signal(signal.SIGINT)
+        except Exception:
+            pass
+        await asyncio.sleep(2.0)
+        os._exit(0)
+
+    def _trigger_shutdown() -> None:
+        asyncio.create_task(_graceful_restart_exit())
+
+    async def _job(tid: str) -> dict[str, Any]:
+        def _cb(p: float, m: str) -> None:
+            task_manager.update(tid, progress=p, message=m)
+
+        return await apply_app_update(
+            progress_cb=_cb,
+            trigger_shutdown_cb=_trigger_shutdown,
+        )
+
+    task_id = task_manager.spawn(
+        title="Update ALauncher",
+        kind="app_update",
+        coro_factory=_job,
+    )
+    return {"task_id": task_id}
+
+
+# ---------------------------------------------------------------------------
 # Frontend SPA Static Hosting
 # ---------------------------------------------------------------------------
 
@@ -2858,7 +3085,7 @@ async def serve_spa(full_path: str):
             return FileResponse(str(candidate))
         index_html = FRONTEND_DIST_DIR / "index.html"
         if index_html.exists():
-            return FileResponse(str(index_html))
+            return FileResponse(str(index_html), headers={"Cache-Control": "no-cache"})
     return {
         "name": "ALauncher API",
         "status": "running",

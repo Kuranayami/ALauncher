@@ -24,6 +24,81 @@ export interface CrossplayState {
   bedrock_port: number;
 }
 
+export interface ServerConnectionMethods {
+  playit_enabled: boolean;
+  tailscale_enabled: boolean;
+  tailscale_domain: string;
+  tailscale_address: string;
+  has_tailscale_invite: boolean;
+  tailscale_invite_updated_at: string;
+  tailscale_invite_days_old: number;
+  tailscale_invite_possibly_expired: boolean;
+}
+
+export interface TailscaleStatus {
+  installed: boolean;
+  version: string;
+  executable: string | null;
+  platform: string;
+  windows_supported: boolean;
+  backend_state: string;
+  logged_in: boolean;
+  self_dns_name: string;
+  magic_dns_enabled: boolean;
+  tailnet_name: string;
+  auth_url: string;
+  direct_peers: number;
+  relayed_peers: number;
+  download_page_url: string;
+  last_error: string | null;
+  logs: Array<{ ts: string; level: string; message: string }>;
+}
+
+export interface TailscaleDiagnoseResult {
+  domain: string;
+  port: number;
+  address: string;
+  installed: boolean;
+  logged_in: boolean;
+  dns_resolved: boolean;
+  resolved_ip: string;
+  tcp_reachable: boolean;
+  connection_mode: 'direct' | 'relay' | 'self' | 'unknown';
+  relay_name: string;
+  hard_nat: boolean | null;
+  udp_ok: boolean | null;
+  summary: string;
+}
+
+export interface TailscaleInviteInfo {
+  has_invite: boolean;
+  invite_url: string;
+  updated_at: string;
+  days_old: number;
+  possibly_expired: boolean;
+}
+
+export interface AppUpdateInfo {
+  checked: boolean;
+  error: string | null;
+  current_version: string;
+  latest_version: string;
+  tag_name?: string;
+  release_name?: string;
+  release_notes?: string;
+  published_at?: string;
+  release_url: string;
+  website_url: string;
+  update_available: boolean;
+  install_mode: 'windows_exe' | 'linux_bundle' | 'git_source' | 'source' | 'packaged' | string;
+  can_auto_update: boolean;
+  asset_ready?: boolean;
+  asset_name?: string;
+  asset_size?: number;
+  asset_url?: string;
+  asset_sha256?: string;
+}
+
 export interface ServerRecord {
   id: string;
   name: string;
@@ -50,6 +125,7 @@ export interface ServerRecord {
   visibility?: 'private' | 'public';
   public_address?: string;
   public_description?: string;
+  connection_methods?: ServerConnectionMethods;
   bedrock_port?: number;
   crossplay_enabled?: boolean;
   crossplay?: CrossplayState;
@@ -499,6 +575,11 @@ export interface PublicServerListing {
   name: string;
   motd: string;
   address: string;
+  playit_enabled?: boolean;
+  playit_address?: string;
+  tailscale_enabled?: boolean;
+  tailscale_domain?: string;
+  tailscale_address?: string;
   bedrock_address?: string;
   loader: LoaderType | string;
   mc_version: string;

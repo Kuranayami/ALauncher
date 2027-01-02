@@ -5,16 +5,21 @@ import {
   Check,
   Clock,
   Copy,
+  Eye,
+  EyeOff,
   FolderCode,
   FolderOpen,
   Globe,
   Link2,
   Loader2,
   Lock,
+  Network,
   Package,
   Play,
   Radio,
   RotateCw,
+  Save,
+  Settings2,
   Skull,
   Sliders,
   Smartphone,
@@ -23,14 +28,20 @@ import {
   Trash2,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api';
 import type { JavaInstallation, PlayitStatus, ServerRecord, ServerRuntimeStatus } from '../types';
 import { EngineEmblem } from './EngineArt';
-import { CopyAddressChip, LOADER_META, LoaderBadge, StatusPill } from './badges';
+import { CopyAddressChip, LOADER_META, LoaderBadge, SpringToggle, StatusPill } from './badges';
 import type { HubContentType } from './ContentHubView';
 import { ConfirmModal } from './ConfirmModal';
+import { ModalShell } from './ModalShell';
+import {
+  TailscaleJoinWizardModal,
+  type TailscaleJoinTarget,
+} from './TailscaleJoinWizardModal';
 import { AutomationTab } from './server/AutomationTab';
 import { BackupsTab } from './server/BackupsTab';
 import { ConsoleTab } from './server/ConsoleTab';
@@ -83,6 +94,65 @@ export function ServerDetailView({
   const [visibilityBusy, setVisibilityBusy] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [copiedPublic, setCopiedPublic] = useState(false);
+  const [copiedTs, setCopiedTs] = useState(false);
+
+  // Per-server Connection Settings modal (playit.gg / Tailscale independent toggles)
+  const [connModalOpen, setConnModalOpen] = useState(false);
+  const [cmPlayit, setCmPlayit] = useState(true);
+  const [cmTailscale, setCmTailscale] = useState(false);
+  const [cmTsDomain, setCmTsDomain] = useState('');
+  const [cmTsInvite, setCmTsInvite] = useState('');
+  const [cmShowInvite, setCmShowInvite] = useState(false);
+  const [cmSaving, setCmSaving] = useState(false);
+  const [tsWizardTarget, setTsWizardTarget] = useState<TailscaleJoinTarget | null>(null);
+
+  const cm = server.connection_methods;
+  const playitEnabled = cm?.playit_enabled ?? true;
+  const tailscaleEnabled = cm?.tailscale_enabled ?? false;
+  const tailscaleAddr = cm?.tailscale_address || '';
+
+  const openConnModal = () => {
+    setCmPlayit(cm?.playit_enabled ?? true);
+    setCmTailscale(cm?.tailscale_enabled ?? false);
+    setCmTsDomain(cm?.tailscale_domain || '');
+    setCmTsInvite('');
+    setCmShowInvite(false);
+    setConnModalOpen(true);
+  };
+
+  const handleSaveConnSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCmSaving(true);
+    try {
+      const res = await api.updateServerConnectionMethods(server.id, {
+        playit_enabled: cmPlayit,
+        tailscale_enabled: cmTailscale,
+        tailscale_domain: cmTsDomain.trim(),
+        tailscale_invite_url: cmTsInvite.trim() || undefined,
+      });
+      onServerUpdated(res.server);
+      setConnModalOpen(false);
+      onNotify(`Saved connection settings for "${server.name}"`, 'success');
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setCmSaving(false);
+    }
+  };
+
+  const openTailscaleWizard = () => {
+    setTsWizardTarget({
+      serverId: server.id,
+      serverName: server.name,
+      port: server.port,
+      playitEnabled,
+      playitAddress: matchedTunnel?.display_address || server.public_address || '',
+      tailscaleDomain: cm?.tailscale_domain || '',
+      tailscaleAddress: tailscaleAddr,
+      hasInvite: Boolean(cm?.has_tailscale_invite),
+      invitePossiblyExpired: Boolean(cm?.tailscale_invite_possibly_expired),
+    });
+  };
 
   const isPublicServer = server.visibility === 'public';
 
@@ -274,32 +344,79 @@ export function ServerDetailView({
                     </span>
                   </button>
                 )}
-                {matchedTunnel ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(matchedTunnel.display_address).catch(() => {});
-                      setCopiedPublic(true);
-                      onNotify(`Copied friend address: ${matchedTunnel.display_address}`, 'success');
-                      window.setTimeout(() => setCopiedPublic(false), 1800);
-                    }}
-                    title="Copy public playit.gg address to send to friends"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500/20 transition cursor-pointer"
-                  >
-                    <Globe className="w-3 h-3" />
-                    <span>{matchedTunnel.display_address}</span>
-                    {copiedPublic ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onOpenPlayit}
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold accent-pill hover:opacity-90 transition cursor-pointer"
-                  >
-                    <Globe className="w-3 h-3" />
-                    <span>Play with Friends</span>
-                  </button>
+                {playitEnabled &&
+                  (matchedTunnel ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(matchedTunnel.display_address).catch(() => {});
+                        setCopiedPublic(true);
+                        onNotify(`Copied playit.gg address: ${matchedTunnel.display_address}`, 'success');
+                        window.setTimeout(() => setCopiedPublic(false), 1800);
+                      }}
+                      title="Copy public playit.gg address (recommended public default)"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 hover:bg-emerald-500/20 transition cursor-pointer"
+                    >
+                      <Globe className="w-3 h-3" aria-hidden="true" />
+                      <span>{matchedTunnel.display_address}</span>
+                      {copiedPublic ? (
+                        <Check className="w-3 h-3" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-3 h-3" aria-hidden="true" />
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onOpenPlayit}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold accent-pill hover:opacity-90 transition cursor-pointer"
+                    >
+                      <Globe className="w-3 h-3" aria-hidden="true" />
+                      <span>playit.gg Tunnel</span>
+                    </button>
+                  ))}
+                {tailscaleEnabled && (
+                  <div className="inline-flex items-center gap-1">
+                    {tailscaleAddr && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(tailscaleAddr).catch(() => {});
+                          setCopiedTs(true);
+                          onNotify(`Copied Tailscale address: ${tailscaleAddr}`, 'success');
+                          window.setTimeout(() => setCopiedTs(false), 1800);
+                        }}
+                        title="Copy full Tailscale MagicDNS .ts.net address"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-[var(--bg-chip)] text-[var(--text-primary)] border border-[var(--border-strong)] hover:border-[var(--accent)] transition cursor-pointer"
+                      >
+                        <Network className="w-3 h-3 accent-text" aria-hidden="true" />
+                        <span>{tailscaleAddr}</span>
+                        {copiedTs ? (
+                          <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-[var(--text-muted)]" aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={openTailscaleWizard}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold accent-pill hover:opacity-90 transition cursor-pointer"
+                    >
+                      <Network className="w-3 h-3" aria-hidden="true" />
+                      <span>Connect via Tailscale</span>
+                    </button>
+                  </div>
                 )}
+                <button
+                  type="button"
+                  onClick={openConnModal}
+                  title="Configure playit.gg and Tailscale connection methods for this server"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--bg-chip)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition cursor-pointer"
+                >
+                  <Settings2 className="w-3 h-3 accent-text" aria-hidden="true" />
+                  <span>Connection</span>
+                </button>
                 <button
                   type="button"
                   disabled={visibilityBusy}
@@ -539,6 +656,156 @@ export function ServerDetailView({
         onConfirm={() => handleConfirmDelete(server.linked ? false : true)}
         onSecondary={server.linked ? () => handleConfirmDelete(true) : undefined}
         onCancel={() => setConfirmDeleteOpen(false)}
+      />
+
+      {/* Per-Server Connection Settings Modal */}
+      <ModalShell
+        open={connModalOpen}
+        onClose={() => setConnModalOpen(false)}
+        maxWidth="max-w-lg"
+        ariaLabelledBy="conn-methods-title"
+      >
+        <form onSubmit={handleSaveConnSettings} className="p-6 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h1
+                id="conn-methods-title"
+                className="font-display text-base font-bold text-[var(--text-primary)]"
+              >
+                Connection Methods — {server.name}
+              </h1>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                Enable playit.gg only, Tailscale only, or both side-by-side on TCP :{server.port}
+                {crossplayEnabled ? ` + Bedrock UDP :${bedrockPort}` : ''}.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConnModalOpen(false)}
+              aria-label="Close connection settings dialog"
+              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="p-3.5 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-[var(--text-primary)]">
+                  playit.gg (Recommended Public Default)
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  Hides your real home IP. Safe for public or untrusted players.
+                </div>
+              </div>
+              <SpringToggle checked={cmPlayit} onChange={() => setCmPlayit((v) => !v)} />
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-[var(--bg-chip)] border border-[var(--border-subtle)] flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-[var(--text-primary)]">
+                  Tailscale (Optional — Trusted Groups Only)
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  Exposes physical IPs for P2P. Enable only for trusted players.
+                </div>
+              </div>
+              <SpringToggle checked={cmTailscale} onChange={() => setCmTailscale((v) => !v)} />
+            </div>
+          </div>
+
+          {cmTailscale && (
+            <div className="space-y-3 pt-1">
+              <div>
+                <label htmlFor="srv-ts-domain" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                  Full Tailscale MagicDNS Domain (<code className="font-mono">.ts.net</code>)
+                </label>
+                <input
+                  id="srv-ts-domain"
+                  type="text"
+                  value={cmTsDomain}
+                  onChange={(e) => setCmTsDomain(e.target.value)}
+                  placeholder="my-pc.tail1234.ts.net"
+                  className="input-field w-full px-3 py-2 rounded-xl text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label htmlFor="srv-ts-invite" className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+                  Reusable Tailscale Share Link (treated like a password — never logged)
+                </label>
+                <div className="relative">
+                  <input
+                    id="srv-ts-invite"
+                    type={cmShowInvite ? 'text' : 'password'}
+                    value={cmTsInvite}
+                    onChange={(e) => setCmTsInvite(e.target.value)}
+                    placeholder={
+                      cm?.has_tailscale_invite
+                        ? 'Saved — leave blank to keep, or paste a fresh link to replace'
+                        : 'https://login.tailscale.com/admin/invite/...'
+                    }
+                    className="input-field w-full pr-9 px-3 py-2 rounded-xl text-xs font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCmShowInvite((v) => !v)}
+                    aria-label={cmShowInvite ? 'Hide share link' : 'Show share link'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    {cmShowInvite ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)] mt-1">
+                  Up to 1,000 uses; unused links expire after 30 days.
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
+            <button
+              type="button"
+              onClick={() => setConnModalOpen(false)}
+              className="btn-secondary px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={cmSaving}
+              className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+            >
+              {cmSaving ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Save Settings</span>
+            </button>
+          </div>
+        </form>
+      </ModalShell>
+
+      {/* Guided 5-Step Tailscale Join Modal */}
+      <TailscaleJoinWizardModal
+        target={tsWizardTarget}
+        onClose={() => setTsWizardTarget(null)}
+        onSwitchToPlayit={(addr) => {
+          if (addr) {
+            navigator.clipboard.writeText(addr).catch(() => {});
+            onNotify(`Switched to playit.gg — copied ${addr}`, 'success');
+          } else {
+            onOpenPlayit();
+          }
+        }}
+        onServerUpdated={onServerUpdated}
+        onTasksStarted={onTasksStarted}
+        onNotify={onNotify}
       />
     </div>
   );

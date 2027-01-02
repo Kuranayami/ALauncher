@@ -10,6 +10,7 @@ import {
   Globe,
   Link2,
   Loader2,
+  Network,
   Play,
   RefreshCw,
   ShieldCheck,
@@ -24,6 +25,7 @@ import type { PlayitStatus, RemoteShareStatus, ServerRecord } from '../types';
 import { ConfirmModal } from './ConfirmModal';
 import { EngineEmblem } from './EngineArt';
 import { RemoteSharePanel } from './RemoteSharePanel';
+import { TailscalePanel } from './TailscalePanel';
 
 interface PlayitViewProps {
   status: PlayitStatus | null;
@@ -33,6 +35,7 @@ interface PlayitViewProps {
   servers: ServerRecord[];
   onStatusChange: (next: PlayitStatus) => void;
   onRemoteStatusChange: (next: RemoteShareStatus) => void;
+  onServerUpdated?: (srv: ServerRecord) => void;
   onSelectServer: (id: string) => void;
   onStartServer: (id: string) => void;
   onTasksStarted: () => void;
@@ -47,12 +50,13 @@ export function PlayitView({
   servers,
   onStatusChange,
   onRemoteStatusChange,
+  onServerUpdated,
   onSelectServer,
   onStartServer,
   onTasksStarted,
   onNotify,
 }: PlayitViewProps) {
-  const [subTab, setSubTab] = useState<'game' | 'share'>('game');
+  const [subTab, setSubTab] = useState<'game' | 'share' | 'tailscale'>('game');
   const [busy, setBusy] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showLogs, setShowLogs] = useState(false);
@@ -222,10 +226,25 @@ export function PlayitView({
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Link2 className="w-3.5 h-3.5" />
+            <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Share Control (Cloudflare)</span>
             {remoteStatus?.running && remoteStatus?.public_url && (
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('tailscale')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg transition cursor-pointer ${
+              subTab === 'tailscale'
+                ? 'accent-pill'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Network className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Tailscale (Optional)</span>
+            {servers.some((s) => s.connection_methods?.tailscale_enabled) && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             )}
           </button>
         </div>
@@ -237,6 +256,15 @@ export function PlayitView({
           isDesktopApp={isDesktopApp}
           isRemoteSession={isRemoteSession}
           onStatusChange={onRemoteStatusChange}
+          onTasksStarted={onTasksStarted}
+          onNotify={onNotify}
+        />
+      ) : subTab === 'tailscale' ? (
+        <TailscalePanel
+          servers={servers}
+          playitStatus={status}
+          onServerUpdated={(updated) => onServerUpdated?.(updated)}
+          onSwitchToPlayitTab={() => setSubTab('game')}
           onTasksStarted={onTasksStarted}
           onNotify={onNotify}
         />

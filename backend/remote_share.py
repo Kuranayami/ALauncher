@@ -264,6 +264,10 @@ def is_remote_request_blocked_route(method: str, path: str, safe_mode: bool) -> 
         "/api/playit/login-url",
         "/api/sklauncher/status",
         "/api/public-servers/join-sklauncher",
+        "/api/tailscale/install",
+        "/api/tailscale/login",
+        "/api/tailscale/open-invite",
+        "/api/app/update/apply",
     ):
         return "This action is restricted to the host PC for security."
 

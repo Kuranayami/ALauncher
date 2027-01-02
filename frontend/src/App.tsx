@@ -2,6 +2,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AlertCircle, CheckCircle2, Power, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { AppUpdateModal } from './components/AppUpdateModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { type ContentHubFilterState, ContentHubView } from './components/ContentHubView';
 import { CreateServerModal } from './components/CreateServerModal';
@@ -22,6 +23,7 @@ import { TopBar } from './components/TopBar';
 import { WindowResizeHandles } from './components/WindowResizeHandles';
 import { applyThemeToDom, getStoredTheme, normalizeThemeId, THEME_MAP, type ThemeId } from './themes';
 import type {
+  AppUpdateInfo,
   BackgroundTask,
   BrowseHit,
   GlobalSettings,
@@ -127,6 +129,9 @@ export default function App() {
   const [exportServerTarget, setExportServerTarget] = useState<ServerRecord | null>(null);
   const [confirmShutdownOpen, setConfirmShutdownOpen] = useState(false);
   const [isShutDown, setIsShutDown] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
   const selectedServer = servers.find((s) => s.id === selectedServerId) || null;
   const pageLabel =
@@ -366,6 +371,40 @@ export default function App() {
     }
   };
 
+  const handleCheckUpdate = useCallback(
+    async (openModal = false, silent = false) => {
+      if (isRemoteSession) return;
+      if (openModal) setUpdateModalOpen(true);
+      setCheckingUpdate(true);
+      try {
+        const info = await api.checkAppUpdate();
+        setUpdateInfo(info);
+        if (!silent) {
+          if (info.error) {
+            notify(info.error, 'error');
+          } else if (info.update_available) {
+            notify(`Update available: ALauncher v${info.latest_version}!`, 'success');
+          } else {
+            notify(`ALauncher v${info.current_version} is up to date.`, 'success');
+          }
+        }
+      } catch (err) {
+        if (!silent) notify((err as Error).message, 'error');
+      } finally {
+        setCheckingUpdate(false);
+      }
+    },
+    [isRemoteSession, notify]
+  );
+
+  useEffect(() => {
+    if (!remoteAuthChecked || !isRemoteAuthed || isRemoteSession) return;
+    handleCheckUpdate(false, true);
+  }, [handleCheckUpdate, isRemoteAuthed, isRemoteSession, remoteAuthChecked]);
+
+  const activeUpdateTask =
+    tasks.find((t) => t.kind === 'app_update') || null;
+
   const runningCount = servers.filter(
     (s) => s.runtime.status === 'running' || s.runtime.status === 'starting'
   ).length;
@@ -427,9 +466,12 @@ export default function App() {
         {/* Architectural Top Bar */}
         <TopBar
           theme={theme}
+          appVersion={systemInfo?.version || '1.3.0'}
           pageLabel={pageLabel}
           javaCount={systemInfo?.java_count ?? 0}
           runningCount={runningCount}
+          updateAvailable={Boolean(updateInfo?.update_available)}
+          latestVersion={updateInfo?.latest_version}
           isDesktopApp={isDesktopApp}
           isMaximized={isMaximized}
           isRemoteSession={isRemoteSession}
@@ -439,6 +481,7 @@ export default function App() {
           onChangeTheme={handleChangeTheme}
           onOpenImport={() => setImportServerOpen(true)}
           onOpenJava={() => setActivePage('java')}
+          onOpenUpdate={() => handleCheckUpdate(true, true)}
           onOpenWebBrowser={handleOpenWebBrowser}
           onRequestShutdown={() => setConfirmShutdownOpen(true)}
           onMinimize={handleMinimizeWindow}
@@ -528,12 +571,19 @@ export default function App() {
                   {activePage === 'library' && (
                     <LibraryView
                       servers={servers}
+                      playitStatus={playitStatus}
                       onSelectServer={handleSelectServer}
+                      onServerUpdated={(updated) => {
+                        setServers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+                      }}
                       onOpenCreate={(importPack) => openCreateModal(undefined, Boolean(importPack))}
                       onOpenImportServer={() => setImportServerOpen(true)}
                       onOpenExportServer={(srv) => setExportServerTarget(srv)}
+                      onOpenPlayit={() => setActivePage('playit')}
                       onStartServer={handleStartServer}
                       onStopServer={handleStopServer}
+                      onTasksStarted={refreshCore}
+                      onNotify={notify}
                     />
                   )}
 
@@ -562,6 +612,9 @@ export default function App() {
                       servers={servers}
                       onStatusChange={setPlayitStatus}
                       onRemoteStatusChange={setRemoteStatus}
+                      onServerUpdated={(updated) => {
+                        setServers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+                      }}
                       onSelectServer={handleSelectServer}
                       onStartServer={handleStartServer}
                       onTasksStarted={refreshCore}
@@ -611,12 +664,19 @@ export default function App() {
                   {activePage === 'server' && !selectedServer && (
                     <LibraryView
                       servers={servers}
+                      playitStatus={playitStatus}
                       onSelectServer={handleSelectServer}
+                      onServerUpdated={(updated) => {
+                        setServers((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+                      }}
                       onOpenCreate={(importPack) => openCreateModal(undefined, Boolean(importPack))}
                       onOpenImportServer={() => setImportServerOpen(true)}
                       onOpenExportServer={(srv) => setExportServerTarget(srv)}
+                      onOpenPlayit={() => setActivePage('playit')}
                       onStartServer={handleStartServer}
                       onStopServer={handleStopServer}
+                      onTasksStarted={refreshCore}
+                      onNotify={notify}
                     />
                   )}
 
@@ -633,11 +693,15 @@ export default function App() {
                       settings={settings}
                       systemInfo={systemInfo}
                       theme={theme}
+                      updateInfo={updateInfo}
+                      checkingUpdate={checkingUpdate}
                       onChangeTheme={handleChangeTheme}
                       onSettingsSaved={(s) => {
                         setSettings(s);
                         refreshCore();
                       }}
+                      onCheckUpdate={() => handleCheckUpdate(false, false)}
+                      onOpenUpdateModal={() => handleCheckUpdate(true, true)}
                       onOpenLegal={() => setActivePage('legal')}
                       onNotify={notify}
                     />
@@ -671,6 +735,18 @@ export default function App() {
         <ExportServerModal
           server={exportServerTarget}
           onClose={() => setExportServerTarget(null)}
+          onTasksStarted={refreshCore}
+          onNotify={notify}
+        />
+
+        <AppUpdateModal
+          open={updateModalOpen}
+          updateInfo={updateInfo}
+          checking={checkingUpdate}
+          runningServersCount={runningCount}
+          activeUpdateTask={activeUpdateTask}
+          onClose={() => setUpdateModalOpen(false)}
+          onRecheck={() => handleCheckUpdate(false, false)}
           onTasksStarted={refreshCore}
           onNotify={notify}
         />

@@ -2,6 +2,21 @@
 
 All notable changes to **ALauncher** are documented in this file.
 
+## [v1.3.0] — Per-Server playit.gg + Tailscale Dual Connection & 1-Click Self-Updater
+
+### Added
+- **1-Click In-App Self-Updater (`TopBar Update` button + `Settings → Software Updates`)**:
+  - Automatically checks official GitHub Releases (`Kuranayami/ALauncher`) on startup and highlights an emerald **`Update vX.Y.Z`** button whenever a newer release is available.
+  - Supports **Windows Desktop (`ALauncher.exe`)** (SHA-256 + `MZ` PE header verification, graceful server shutdown, clean hidden swap & automatic relaunch preserving `data/`), **Linux Bundle (`ALauncher-Linux-x64.tar.gz`)**, and **Local Website (`git` checkout)** modes.
+  - Blocked for remote co-admin links so remote friends cannot restart or overwrite the host's software.
+- **Per-Server Connection Methods (`playit.gg` + Optional `Tailscale`)**:
+  - Server owners can independently toggle **playit.gg** (default public tunnel) and **Tailscale** (optional direct peer connection for trusted players) on every created or imported server — playit.gg only, Tailscale only, or both side by side against the same Minecraft ports (TCP `25565` + UDP `19132` for Bedrock crossplay) while keeping `127.0.0.1:8765` strictly local.
+  - Added the **`Tailscale (Optional)`** tab inside **Multiplayer (Play with Friends)** with the 3-step setup flow, owner security checklist, Tailscale privacy & NAT/DERP notices, and redacted Tunnel Activity Log (reusable invite links are never logged).
+  - Added a **guided 5-step first-time Tailscale Join Wizard** (consent & IP/identity warning → automatic Windows client install with UAC notice → one-time browser sign-in → auto-copy & open reusable share link → confirm full `.ts.net` MagicDNS domain), turning future joins into 1 click.
+
+### Fixed
+- Added `Cache-Control: no-cache` on `index.html` so browsers immediately load the latest UI bundle after every update.
+
 ## [v1.2.0] — Control Studio Redesign, Public Server Dashboard & SKlauncher 4.0 Auto-Join
 
 ### Added

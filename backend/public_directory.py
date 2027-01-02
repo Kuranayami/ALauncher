@@ -96,10 +96,18 @@ async def build_public_listing_payload(server_id: str, *, include_mods: bool = T
 
     crossplay_cfg = record.get("crossplay") or {}
     bedrock_port = int(crossplay_cfg.get("bedrock_port") or 19132) if crossplay_cfg.get("enabled") else None
-    live_java, live_bedrock = pick_live_playit_addresses(int(record.get("port") or 25565), bedrock_port)
+    server_port = int(props.get("server-port") or record.get("port") or 25565)
+    live_java, live_bedrock = pick_live_playit_addresses(server_port, bedrock_port)
 
-    address = live_java or str(record.get("public_address") or "").strip()
-    bedrock_address = live_bedrock or str(record.get("public_bedrock_address") or "").strip()
+    cm = record.get("connection_methods") if isinstance(record.get("connection_methods"), dict) else {}
+    playit_enabled = bool(cm.get("playit_enabled", True))
+    tailscale_enabled = bool(cm.get("tailscale_enabled", False))
+    ts_domain = str(cm.get("tailscale_domain") or "").strip().rstrip(".").lower()
+    ts_address = f"{ts_domain}:{server_port}" if ts_domain else ""
+
+    playit_address = (live_java or str(record.get("public_address") or "").strip()) if playit_enabled else ""
+    address = playit_address or (ts_address if tailscale_enabled else "")
+    bedrock_address = (live_bedrock or str(record.get("public_bedrock_address") or "").strip()) if playit_enabled else ""
 
     max_players = 20
     try:
@@ -153,6 +161,11 @@ async def build_public_listing_payload(server_id: str, *, include_mods: bool = T
         "name": sanitize_single_line(str(record.get("name") or server_id), 64),
         "motd": motd,
         "address": address,
+        "playit_enabled": playit_enabled,
+        "playit_address": playit_address,
+        "tailscale_enabled": tailscale_enabled,
+        "tailscale_domain": ts_domain if tailscale_enabled else "",
+        "tailscale_address": ts_address if tailscale_enabled else "",
         "bedrock_address": bedrock_address,
         "loader": str(record.get("loader") or "vanilla"),
         "mc_version": str(record.get("mc_version") or ""),

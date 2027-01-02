@@ -218,6 +218,23 @@ class PublicServerJoinRequest(BaseModel):
     launch_after: bool = True
 
 
+class ServerConnectionMethodsRequest(BaseModel):
+    playit_enabled: bool | None = None
+    tailscale_enabled: bool | None = None
+    tailscale_domain: str | None = Field(None, max_length=255)
+    tailscale_invite_url: str | None = Field(None, max_length=512)
+    clear_tailscale_invite: bool = False
+
+
+class TailscaleDiagnoseRequest(BaseModel):
+    domain: str = Field(..., min_length=1, max_length=255)
+    port: int = Field(25565, ge=1024, le=65535)
+
+
+class TailscaleOpenInviteRequest(BaseModel):
+    server_id: str = Field(..., min_length=1, max_length=64)
+
+
 class TaskSnapshot(BaseModel):
     id: str
     title: str

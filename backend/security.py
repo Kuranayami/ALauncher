@@ -47,6 +47,7 @@ TRUSTED_DOWNLOAD_HOSTS: frozenset[str] = frozenset(
         "download.geysermc.org",
         "api.adoptium.net",
         "github-releases.githubusercontent.com",
+        "pkgs.tailscale.com",
     }
 )
 
